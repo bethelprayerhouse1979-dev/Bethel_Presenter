@@ -7,8 +7,10 @@ import type { ProjectionState, RecentBibleReference, RemoteCommand, RemotePendin
 import { songContent } from '../shared/songs';
 import { getBibleChapters, getBibleLibrary, getBibleVerses } from './bible.cjs';
 import { getSongs } from './songs.cjs';
-import { approveRemoteDevice, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
+import { approveRemoteDevice, remoteDevice, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
+import { ChatBusyError, chatForPhone, phonesDisconnected, sendFromPhone } from './remoteChat.cjs';
 import { getObsSettings, readObsArtwork } from './obs.cjs';
+import { stageSnapshot, waitForStage, wakeStage } from './stage.cjs';
 import { isObsSlot } from '../shared/obs';
 
 const port = 47836;
@@ -19,6 +21,7 @@ const mirrorClients = new Map<string, { lastSeen: number; ok: boolean }>();
 let server: Server | null = null;
 let boundAddress: string | null = null;
 let transition = false;
+let stageRequests = 0;
 let serviceError: string | null = null;
 let notify: () => void = () => {};
 let getProjection: () => ProjectionState;
@@ -52,10 +55,12 @@ function prune(): void {
   if (changed) notify();
 }
 
+export function remoteRunning(): boolean { return server !== null && boundAddress !== null; }
+
 export async function remoteStatus(): Promise<RemoteStatus> {
   prune();
   return {
-    running: server !== null && boundAddress !== null,
+    running: remoteRunning(),
     address: boundAddress,
     url: boundAddress ? `http://${boundAddress}:${port}/remote` : null,
     addresses: remoteAddresses(),
@@ -181,6 +186,14 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     for (const [id, info] of mirrorClients) if (now - info.lastSeen > 120_000) mirrorClients.delete(id);
     json(response, 200, [...mirrorClients.values()].map((info) => ({ active: info.ok && now - info.lastSeen <= 5000 }))); return;
   }
+  if (request.method === 'GET' && (pathname === '/stageview' || pathname === '/stageview/stage.js' || pathname === '/stageview/stage.css')) {
+    const file = pathname === '/stageview' ? 'stageview.html' : pathname.slice(1);
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' :
+      file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
+    response.end(contents); return;
+  }
+  if (request.method === 'GET' && pathname === '/stageview/') { response.writeHead(302, { Location: '/stageview' }); response.end(); return; }
   const obsAliases: Record<string, string> = { a: 'A1', b: 'B1', c: 'C1', d: 'D1', e: 'E1', g: 'G1' };
   const obsPath = pathname.slice(1).replace(/\.html$/i, '').toLowerCase();
   const obsSlot = obsAliases[obsPath] ?? obsPath.toUpperCase();
@@ -275,6 +288,46 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       if (!response.destroyed) json(response, 409, { error: error.message });
     }
     return;
+  }
+  if (request.method === 'GET' && pathname === '/remote/api/stage') {
+    const token = cookieToken(request);
+    const digest = token ? tokenHash(token) : null;
+    if (!digest || !await remoteDeviceRole(digest)) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    const known = url.searchParams.get('known') ?? '';
+    if (!exactQuery(url.searchParams, ['known']) || known.length > 60) { json(response, 400, { error: 'Invalid request.' }); return; }
+    if (stageRequests >= 32) { json(response, 429, { error: 'Too many stage screens.' }); return; }
+    stageRequests += 1;
+    try { if (!response.destroyed) await waitForStage(known, (callback) => { response.once('close', callback); }); }
+    finally { stageRequests -= 1; }
+    if (response.destroyed || server !== activeServer) { response.destroy(); return; }
+    // Checked again here because access may have been revoked during the wait.
+    if (!await remoteDeviceRole(digest) || server !== activeServer) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    json(response, 200, stageSnapshot()); return;
+  }
+  if (pathname === '/remote/api/chat' && (request.method === 'GET' || request.method === 'POST')) {
+    const token = cookieToken(request);
+    const digest = token ? tokenHash(token) : null;
+    if (!digest || !await remoteDevice(digest)) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    let text: unknown;
+    if (request.method === 'POST') {
+      try {
+        const value = request.headers['content-type']?.toLowerCase().startsWith('application/json') ? await body(request) : null;
+        if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.text !== 'string') throw new Error('Invalid message.');
+        text = value.text;
+      } catch { json(response, 400, { error: 'This message could not be sent. Make it shorter and try again.' }); return; }
+    }
+    const session = url.searchParams.get('session') ?? '';
+    const after = url.searchParams.get('after') ?? '';
+    if (request.method === 'GET' && (!exactQuery(url.searchParams, ['session', 'after']) || session.length > 36 || !/^\d{1,9}$/.test(after))) {
+      json(response, 400, { error: 'Invalid request.' }); return;
+    }
+    // Checked again here because access may have been revoked while the message was arriving.
+    const device = await remoteDevice(digest);
+    if (!device || server !== activeServer) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    if (request.method === 'GET') { json(response, 200, chatForPhone(device, session, Number(after))); return; }
+    try { sendFromPhone(device, text); }
+    catch (error) { json(response, error instanceof ChatBusyError ? 429 : 400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
+    json(response, 200, { sent: true }); return;
   }
   if (request.method === 'POST' && pathname === '/remote/api/connect') {
     prune();
@@ -441,7 +494,7 @@ export async function startRemote(address: unknown, currentProjection: () => Pro
     next.on('error', () => {
       if (server !== next) return;
       serviceError = 'The remote service encountered an error and stopped. Restart it and check the network.';
-      server = null; boundAddress = null; pending.clear(); mirrorClients.clear(); next.closeAllConnections(); next.close(); notify();
+      server = null; boundAddress = null; pending.clear(); mirrorClients.clear(); next.closeAllConnections(); next.close(); phonesDisconnected(); notify();
     });
     notify();
     return await remoteStatus();
@@ -460,6 +513,7 @@ export async function stopRemote(): Promise<RemoteStatus> {
   try {
     current.closeAllConnections();
     await new Promise<void>((resolve, reject) => current.close((error) => error ? reject(error) : resolve()));
+    phonesDisconnected();
     notify();
     return await remoteStatus();
   } finally { transition = false; }
@@ -490,5 +544,6 @@ export function denyRequest(id: unknown): void {
 
 export function remoteAccessChanged(): void {
   pending.clear();
+  wakeStage();
   notify();
 }

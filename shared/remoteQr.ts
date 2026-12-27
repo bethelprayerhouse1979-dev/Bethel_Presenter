@@ -40,7 +40,7 @@ export function remoteQrMatrix(value: string): boolean[][] {
   try { url = new URL(value); } catch { throw new Error('Remote address is not a valid URL.'); }
   const octets = url.hostname.split('.');
   if (url.protocol !== 'http:' || url.username || url.password || url.port !== '47836' ||
-      url.pathname !== '/remote' || url.search || url.hash || url.href !== value ||
+      (url.pathname !== '/remote' && url.pathname !== '/stageview') || url.search || url.hash || url.href !== value ||
       octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
     throw new Error('QR access supports only the local Presenter remote address.');
   }

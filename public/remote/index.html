@@ -51,6 +51,16 @@
           <div><h3 id="song-title">Choose a scheduled song</h3><div id="slides" class="slides"></div></div>
         </div>
       </div>
+      <button type="button" id="chat-notice" class="chat-notice" hidden></button>
+      <button type="button" id="open-chat" class="open-chat" aria-haspopup="dialog">Chat</button>
+      <dialog class="chat" id="chat-panel" aria-labelledby="chat-heading">
+        <div class="pane-heading"><h2 id="chat-heading">Chat with Presenter</h2><button type="button" class="secondary" id="close-chat" aria-label="Close chat">×</button></div>
+        <p class="chat-note">The PC operator and every approved phone can read this.</p>
+        <ol id="chat-messages" class="chat-messages" aria-label="Messages" tabindex="0"></ol>
+        <p id="chat-status" class="message" role="status" aria-live="polite"></p>
+        <div id="chat-quick" class="chat-quick" role="group" aria-label="Quick messages"></div>
+        <form id="chat-form"><input id="chat-text" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" aria-label="Message" placeholder="Message"><button type="submit">Send</button></form>
+      </dialog>
     </section>
     <p id="message" class="message" role="status" aria-live="polite"></p>
   </main>

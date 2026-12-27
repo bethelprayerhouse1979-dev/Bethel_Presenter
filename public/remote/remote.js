@@ -20,6 +20,7 @@
   let liveContent = null;
   let selectedSong = null;
   let sending = false;
+  const chat = { session: '', last: 0, read: 0, epoch: 0, loading: false, again: false, sending: false };
 
   function button(label, selected, action, secondary) {
     const item = document.createElement('button');
@@ -260,6 +261,92 @@
     } catch (error) { if (request === songRequest) errorMessage(error); }
   }
 
+  function readMark() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('presenter-chat-read') || '{}');
+      return saved.session === chat.session && Number.isSafeInteger(saved.id) ? saved.id : 0;
+    } catch { return 0; }
+  }
+
+  function markRead() {
+    chat.read = chat.last;
+    try { localStorage.setItem('presenter-chat-read', JSON.stringify({ session: chat.session, id: chat.read })); } catch { /* Unread marks are optional. */ }
+    showUnread();
+  }
+
+  function showUnread() {
+    const unread = [...get('chat-messages').children].filter((item) => item.dataset.mine === 'false' && Number(item.dataset.id) > chat.read);
+    const latest = unread[unread.length - 1];
+    get('open-chat').textContent = unread.length ? `Chat · ${unread.length}` : 'Chat';
+    get('open-chat').classList.toggle('has-unread', unread.length > 0);
+    get('chat-notice').hidden = !latest || get('chat-panel').open;
+    const notice = latest ? `${latest.dataset.name}: ${latest.querySelector('p').textContent}` : '';
+    if (get('chat-notice').textContent !== notice) get('chat-notice').textContent = notice;
+  }
+
+  function resetChat() {
+    if (get('chat-panel').open) get('chat-panel').close();
+    Object.assign(chat, { session: '', last: 0, read: 0, epoch: chat.epoch + 1 });
+    get('chat-messages').replaceChildren(); get('chat-text').value = ''; get('chat-status').textContent = '';
+    showUnread();
+  }
+
+  function chatMessage(message) {
+    const item = document.createElement('li');
+    item.dataset.id = String(message.id); item.dataset.mine = String(message.mine); item.dataset.name = message.name;
+    if (message.mine) item.className = 'is-mine';
+    const label = document.createElement('small');
+    label.textContent = `${message.mine ? 'You' : message.name} · ${new Date(message.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    const text = document.createElement('p'); text.textContent = message.text;
+    item.append(label, text);
+    return item;
+  }
+
+  async function loadChat() {
+    if (chat.loading) { chat.again = true; return; }
+    chat.loading = true;
+    const epoch = chat.epoch;
+    try {
+      do {
+        chat.again = false;
+        const query = new URLSearchParams({ session: chat.session, after: chat.last });
+        const data = await fetchJson(`/remote/api/chat?${query}`);
+        if (epoch !== chat.epoch) return;
+        const list = get('chat-messages');
+        if (data.session !== chat.session) {
+          chat.session = data.session; chat.last = 0; chat.read = readMark();
+          list.replaceChildren();
+        }
+        if (!data.messages.length) { showUnread(); continue; }
+        list.append(...data.messages.map(chatMessage));
+        while (list.children.length > 200) list.firstChild.remove();
+        chat.last = data.messages[data.messages.length - 1].id;
+        if (get('chat-panel').open) { list.scrollTop = list.scrollHeight; markRead(); } else showUnread();
+      } while (chat.again);
+    } catch { /* The next refresh tries again and reports a lost connection. */ }
+    finally { chat.loading = false; }
+  }
+
+  async function sendChat(text, typed) {
+    if (chat.sending || !text.trim()) return;
+    chat.sending = true;
+    get('chat-status').textContent = '';
+    try {
+      await fetchJson('/remote/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      if (typed && get('chat-text').value === text) get('chat-text').value = '';
+      await loadChat();
+    } catch (error) {
+      get('chat-status').textContent = error instanceof TypeError ? 'Not confirmed. Check the connection, then look for your message above before sending again.'
+        : error instanceof Error ? error.message : 'The message was not sent.';
+    } finally { chat.sending = false; }
+  }
+
+  function openChat() {
+    if (!get('chat-panel').open) get('chat-panel').showModal();
+    get('chat-messages').scrollTop = get('chat-messages').scrollHeight;
+    markRead();
+  }
+
   function show(id) {
     ['pairing', 'waiting', 'approved'].forEach((name) => { get(name).hidden = name !== id; });
   }
@@ -300,6 +387,8 @@
         latestRecent = live.recent;
         if (recentSnapshot) get('recent-changed').hidden = JSON.stringify(recentSnapshot) === JSON.stringify(latestRecent);
         show('approved');
+        // A stage screen comes here only to be approved, then goes back.
+        if (location.hash === '#stage') { location.replace('/stageview'); return; }
         if (!approved) {
           approved = true;
           void loadBible();
@@ -308,8 +397,10 @@
         get('role').textContent = session.role === 'control' ? 'Approved for control' : 'Approved for viewing';
         get('output-status').textContent = live.status === 'live' ? 'LIVE' : live.status === 'blank' ? 'BLANK' : 'STOPPED';
         get('message').textContent = '';
+        void loadChat();
       } else if (session.state === 'pending') {
         role = null;
+        resetChat();
         if (approved) invalidateBrowse();
         approved = false;
         wasPending = true;
@@ -317,6 +408,7 @@
         get('message').textContent = '';
       } else {
         role = null;
+        resetChat();
         const wasApproved = approved;
         if (approved) invalidateBrowse();
         approved = false;
@@ -327,6 +419,7 @@
     } catch {
       role = null;
       outputStatus = 'stopped';
+      if (get('chat-panel').open) get('chat-panel').close();
       if (approved) invalidateBrowse();
       approved = false;
       updateActionAvailability();
@@ -367,6 +460,15 @@
   get('reload-schedule').addEventListener('click', () => { void loadSchedule(); });
   get('show-schedule').addEventListener('click', () => { if (!get('schedule-panel').open) get('schedule-panel').showModal(); });
   get('close-schedule').addEventListener('click', () => { get('schedule-panel').close(); });
+  get('open-chat').addEventListener('click', openChat);
+  get('chat-notice').addEventListener('click', openChat);
+  get('close-chat').addEventListener('click', () => { get('chat-panel').close(); });
+  get('chat-form').addEventListener('submit', (event) => { event.preventDefault(); void sendChat(get('chat-text').value, true); });
+  get('chat-quick').append(...['Ready', 'Next slide please', 'Go back one', 'Please wait', 'Thank you'].map((text) => {
+    const item = document.createElement('button'); item.type = 'button'; item.textContent = text;
+    item.addEventListener('click', () => { void sendChat(text, false); });
+    return item;
+  }));
   get('bible-tab').addEventListener('click', () => {
     get('bible-pane').hidden = false; get('songs-pane').hidden = true;
     get('bible-tab').setAttribute('aria-pressed', 'true'); get('songs-tab').setAttribute('aria-pressed', 'false');

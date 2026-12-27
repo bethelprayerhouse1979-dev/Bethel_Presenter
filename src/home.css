@@ -17,7 +17,7 @@
 .home-card-remote .home-art { right: 3%; bottom: 17px; width: 38%; height: 90px; opacity: .2; }
 .home-card-future .home-art { opacity: .42; }
 .home-arrow { position: absolute; right: 20px; bottom: 18px; width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid #cfb48a; border-radius: 50%; color: #7a241d; background: #fffaf0; font-size: 20px; pointer-events: none; }
-.home-card-remote .home-arrow { top: 20px; bottom: auto; }
+.home-card-remote .home-arrow, .home-card-blade .home-arrow { top: 20px; bottom: auto; }
 .home-coming { display: inline-block; margin-top: 15px; color: #87653d; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
 .home-remote-controls, .home-future-actions { position: relative; z-index: 2; margin-top: 20px; }
 .home-remote-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #4a302c; font-size: 12px; font-weight: 700; }
@@ -27,6 +27,7 @@
 .home-switch[aria-checked='true'] span { transform: translateX(16px); }
 .home-switch:disabled { opacity: .55; cursor: wait; }
 .home-remote-state { display: flex; align-items: center; gap: 7px; margin-top: 11px; color: #6a5e5a; font-size: 11px; }
+.home-card-blade .home-remote-state { position: relative; pointer-events: none; }
 .home-remote-state span { width: 8px; height: 8px; border-radius: 50%; background: #9b9693; }
 .home-remote-state.is-on span { background: #3b8c55; }
 .home-remote-state.is-error span { background: #bc3838; }

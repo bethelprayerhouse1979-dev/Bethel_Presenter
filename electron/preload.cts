@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { PresenterAPI, ProjectionState, RecentBibleReference, RemoteNavigation } from '../shared/display';
+import type { ObsControlState } from '../shared/obsControl';
+import type { RemoteChatState } from '../shared/remoteChat';
+import type { StageSnapshot, StageState } from '../shared/stage';
 
 const api: PresenterAPI = {
   getDisplays: () => ipcRenderer.invoke('displays:list'),
@@ -50,6 +53,46 @@ const api: PresenterAPI = {
   saveObsSettings: (slot, config, revision) => ipcRenderer.invoke('obs:save', slot, config, revision),
   importObsArtwork: () => ipcRenderer.invoke('obs:import-artwork'),
   getObsArtwork: (id) => ipcRenderer.invoke('obs:artwork', id),
+  getRemoteChat: () => ipcRenderer.invoke('remote-chat:get'),
+  sendRemoteChat: (text) => ipcRenderer.invoke('remote-chat:send', text),
+  clearRemoteChat: () => ipcRenderer.invoke('remote-chat:clear'),
+  onRemoteChatChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: RemoteChatState) => callback(state);
+    ipcRenderer.on('remote-chat:changed', listener);
+    return () => ipcRenderer.removeListener('remote-chat:changed', listener);
+  },
+  getStage: () => ipcRenderer.invoke('stage:get'),
+  startStage: (options) => ipcRenderer.invoke('stage:start', options),
+  stopStage: () => ipcRenderer.invoke('stage:stop'),
+  setStageNext: (next) => ipcRenderer.invoke('stage:next', next),
+  setStageMessage: (text) => ipcRenderer.invoke('stage:message', text),
+  changeStageTimer: (action) => ipcRenderer.invoke('stage:timer', action),
+  onStageChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: StageState) => callback(state);
+    ipcRenderer.on('stage:changed', listener);
+    return () => ipcRenderer.removeListener('stage:changed', listener);
+  },
+  getStageView: () => ipcRenderer.invoke('stage:view'),
+  onStageViewChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, snapshot: StageSnapshot) => callback(snapshot);
+    ipcRenderer.on('stage:view-changed', listener);
+    return () => ipcRenderer.removeListener('stage:view-changed', listener);
+  },
+  getAnnouncements: () => ipcRenderer.invoke('announcements:get'),
+  syncAnnouncements: () => ipcRenderer.invoke('announcements:sync'),
+  getObsControl: () => ipcRenderer.invoke('obs-control:get'),
+  findObs: (port) => ipcRenderer.invoke('obs-control:find', port),
+  connectObs: (request) => ipcRenderer.invoke('obs-control:connect', request),
+  disconnectObs: () => ipcRenderer.invoke('obs-control:disconnect'),
+  forgetObs: () => ipcRenderer.invoke('obs-control:forget'),
+  obsAction: (action) => ipcRenderer.invoke('obs-control:action', action),
+  getObsPictures: () => ipcRenderer.invoke('obs-control:pictures'),
+  getObsHealth: () => ipcRenderer.invoke('obs-control:health'),
+  onObsControlChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: ObsControlState) => callback(state);
+    ipcRenderer.on('obs-control:changed', listener);
+    return () => ipcRenderer.removeListener('obs-control:changed', listener);
+  },
   getWebsiteSyncStatus: () => ipcRenderer.invoke('website-song-sync:status'),
   configureWebsiteSync: (endpoint, key) => ipcRenderer.invoke('website-song-sync:configure', endpoint, key),
   stageWebsiteSongSync: () => ipcRenderer.invoke('website-song-sync:stage'),

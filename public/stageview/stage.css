@@ -1,0 +1,38 @@
+@font-face { font-family: Inter; font-weight: 400 700; src: url('/remote/inter.ttf'); }
+@font-face { font-family: Tamil; font-weight: 400 700; src: url('/remote/tamil.ttf'); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #000; color: #fff; font-family: "Stage Inter", "Stage Tamil", Inter, Tamil, "Segoe UI", sans-serif; }
+body.is-screen { cursor: none; }
+p { margin: 0; }
+#stage { display: grid; height: 100%; padding: 2.5vh 2.5vw; gap: 1.5vh 2.5vw; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'message timer' 'live live' 'next next'; }
+#stage { grid-template-rows: 15vh minmax(0, 1fr) 0; }
+#stage[data-next='stanza'] { grid-template-rows: 15vh minmax(0, 1fr) 30vh; }
+#stage[data-next='line'] { grid-template-rows: 15vh minmax(0, 1fr) 13vh; }
+#timer { grid-area: timer; align-self: start; justify-self: end; padding: 0 .12em; border-radius: .1em; color: #ff3030; font-size: min(14vh, 15vw); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
+#timer.is-over { background: #d40000; color: #fff; }
+.area { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden; text-align: center; }
+.area p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.32; }
+#message { grid-area: message; color: #ffd84d; font-weight: 700; text-align: left; }
+#live { grid-area: live; font-weight: 600; }
+#live.is-media p { color: #8d8d8d; font-weight: 400; }
+#live p span { display: block; margin-top: .25em; color: #c9c9c9; font-size: .55em; font-weight: 400; }
+#next { grid-area: next; justify-content: flex-start; border-top: 2px solid #3a3a3a; color: #a9c7e8; }
+#next small { flex: none; padding: .5vh 0; color: #8d8d8d; font-size: max(11px, 1.9vh); font-weight: 700; letter-spacing: .08em; }
+#stage[data-message='none'] #message, #stage[data-next='none'] #next { display: none; }
+#stage[data-message='full'] { grid-template-areas: '. timer' 'message message' 'next next'; }
+#stage[data-message='full'] #message { text-align: center; }
+#stage[data-message='full'] #live { display: none; }
+@media (orientation: portrait) {
+  #stage { grid-template-areas: '. timer' 'message message' 'live live' 'next next'; grid-template-rows: auto 0 minmax(0, 1fr) 0; }
+  #stage[data-next='stanza'] { grid-template-rows: auto 0 minmax(0, 1fr) 27vh; }
+  #stage[data-next='line'] { grid-template-rows: auto 0 minmax(0, 1fr) 12vh; }
+  #stage[data-message='bar'] { grid-template-rows: auto 13vh minmax(0, 1fr) 0; }
+  #stage[data-message='bar'][data-next='stanza'] { grid-template-rows: auto 13vh minmax(0, 1fr) 27vh; }
+  #stage[data-message='bar'][data-next='line'] { grid-template-rows: auto 13vh minmax(0, 1fr) 12vh; }
+  #stage[data-message='full'] { grid-template-rows: auto minmax(0, 1fr) 0; }
+  #timer { font-size: min(12vh, 20vw); }
+}
+#status { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; background: #000; color: #a5a5a5; font-size: 18px; text-align: center; line-height: 1.5; }
+#connect { padding: 12px 20px; border: 1px solid #777; border-radius: 10px; color: #fff; text-decoration: none; }
+#lost { position: fixed; bottom: 8px; left: 8px; padding: 5px 10px; border-radius: 6px; background: #5a3d00; color: #ffe2a0; font-size: 13px; }

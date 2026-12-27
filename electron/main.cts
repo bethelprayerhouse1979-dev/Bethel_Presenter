@@ -11,9 +11,14 @@ import { applyStagedSongs, exportSongBackup, exportSongSubmission, getSongs, lis
 import { branchKeyConfigured, removeBranchKey, saveBranchKey } from './branchKey.cjs';
 import { configureWebsiteSync, getWebsiteSyncStatus, stageWebsiteSongSync } from './songSync.cjs';
 import { remoteCodeConfigured, revokeRemoteDevice, saveRemoteCode } from './remoteAccess.cjs';
-import { approveRequest, denyRequest, RemoteActionError, remoteAccessChanged, remoteStatus, startRemote, stopRemote } from './remoteService.cjs';
+import { approveRequest, denyRequest, RemoteActionError, remoteAccessChanged, remoteRunning, remoteStatus, startRemote, stopRemote } from './remoteService.cjs';
+import { chatState, clearChat, onChatChange, sendFromPresenter } from './remoteChat.cjs';
+import { getAnnouncements, syncAnnouncements } from './announcements.cjs';
+import { changeStageTimer, getStage, initializeStage, isStageWindow, refreshStage, setStageMessage, setStageNext, stageChanging, stageDisplayRemoved,
+  stageSnapshot, startStage, stopStage, wakeStage } from './stage.cjs';
 import { getObsSettings, importObsArtwork, readObsArtwork, saveObsSettings } from './obs.cjs';
 import { applyScheduleFile, openScheduleFile, saveScheduleFile } from './schedules.cjs';
+import { closeObsControl, connectObs, disconnectObs, findObs, forgetObs, getObsControl, obsAction, obsHealth, obsPictures, startObsControl } from './obsControl.cjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'presenter-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -24,6 +29,7 @@ let outputTransition = false;
 let quitting = false;
 app.on('before-quit', () => {
   quitting = true;
+  closeObsControl();
   void stopRemote().catch(() => console.error('The remote service could not be stopped cleanly.'));
 });
 let restoreAfterStop: ProjectionContent | null = null;
@@ -54,6 +60,7 @@ function updateProjection(next: Partial<Omit<ProjectionState, 'version'>>): Proj
   for (const window of [controller, output]) {
     if (window && !window.isDestroyed()) window.webContents.send('projection:changed', projection);
   }
+  refreshStage();
   return projection;
 }
 
@@ -282,6 +289,7 @@ function createController(): void {
   window.webContents.on('render-process-gone', () => stopOutput('Presenter controls closed unexpectedly. Output was stopped.'));
   window.on('closed', () => {
     controller = null;
+    stopStage();
     stopOutput(null);
   });
   void window.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html')).catch((error: unknown) => {
@@ -300,6 +308,8 @@ async function openOutput(displayId: unknown, preserve: boolean, notice: string 
   if (displayId !== null && (typeof displayId !== 'number' || !Number.isSafeInteger(displayId))) throw new Error('Select a valid screen.');
   const display = displayId === null ? null : screen.getAllDisplays().find((item) => item.id === displayId);
   if (displayId !== null && !display) throw new Error('The selected screen is no longer connected. Refresh and select a screen.');
+  if (display && stageChanging()) throw new Error('Stage view is changing. Try again.');
+  if (display && getStage().displayId === display.id) throw new Error('Stage view is using this screen. On the Home page, turn Stage view off or move it first.');
   outputTransition = true;
   const previous = output;
   let window: BrowserWindow;
@@ -505,8 +515,37 @@ void app.whenReady().then(async () => {
   });
   ipcMain.handle('remote:revoke', async (event, id: unknown) => {
     requireController(event);
-    return changeRemoteAccess(async () => { await revokeRemoteDevice(id); notifyRemote(); return remoteStatus(); });
+    return changeRemoteAccess(async () => { await revokeRemoteDevice(id); wakeStage(); notifyRemote(); return remoteStatus(); });
   });
+  onChatChange(() => {
+    if (controller && !controller.isDestroyed()) controller.webContents.send('remote-chat:changed', chatState(remoteRunning()));
+  });
+  ipcMain.handle('remote-chat:get', (event) => { requireController(event); return chatState(remoteRunning()); });
+  ipcMain.handle('remote-chat:send', (event, text: unknown) => {
+    requireController(event);
+    if (!remoteRunning()) throw new Error('Start Remote before sending a message.');
+    sendFromPresenter(text);
+  });
+  ipcMain.handle('remote-chat:clear', (event) => { requireController(event); clearChat(); });
+  initializeStage(() => projection, (state) => {
+    if (controller && !controller.isDestroyed()) controller.webContents.send('stage:changed', state);
+  });
+  ipcMain.handle('stage:get', (event) => { requireController(event); return getStage(); });
+  ipcMain.handle('stage:start', (event, options: unknown) => {
+    requireController(event);
+    if (outputTransition) throw new Error('Output is changing. Try again.');
+    return startStage(options, projection.displayId);
+  });
+  ipcMain.handle('stage:stop', (event) => { requireController(event); return stopStage(); });
+  ipcMain.handle('stage:next', (event, next: unknown) => { requireController(event); return setStageNext(next); });
+  ipcMain.handle('stage:message', (event, text: unknown) => { requireController(event); return setStageMessage(text); });
+  ipcMain.handle('stage:timer', (event, action: unknown) => { requireController(event); return changeStageTimer(action); });
+  ipcMain.handle('stage:view', (event) => {
+    if (!isStageWindow(event.sender)) requireController(event);
+    return stageSnapshot();
+  });
+  ipcMain.handle('announcements:get', (event) => { requireController(event); return getAnnouncements(); });
+  ipcMain.handle('announcements:sync', (event) => { requireController(event); return syncAnnouncements(); });
   ipcMain.handle('obs:settings', (event) => { requireController(event); return getObsSettings(); });
   ipcMain.handle('obs:save', (event, slot: unknown, config: unknown, revision: unknown) => {
     requireController(event); return saveObsSettings(slot, config, revision);
@@ -519,6 +558,14 @@ void app.whenReady().then(async () => {
   ipcMain.handle('obs:artwork', async (event, id: unknown) => {
     requireController(event); return `data:image/png;base64,${(await readObsArtwork(id)).toString('base64')}`;
   });
+  ipcMain.handle('obs-control:get', (event) => { requireController(event); return getObsControl(); });
+  ipcMain.handle('obs-control:find', (event, port: unknown) => { requireController(event); return findObs(port); });
+  ipcMain.handle('obs-control:connect', (event, request: unknown) => { requireController(event); return connectObs(request); });
+  ipcMain.handle('obs-control:disconnect', (event) => { requireController(event); return disconnectObs(); });
+  ipcMain.handle('obs-control:forget', (event) => { requireController(event); return forgetObs(); });
+  ipcMain.handle('obs-control:action', (event, action: unknown) => { requireController(event); return obsAction(action); });
+  ipcMain.handle('obs-control:pictures', (event) => { requireController(event); return obsPictures(); });
+  ipcMain.handle('obs-control:health', (event) => { requireController(event); return obsHealth(); });
   ipcMain.handle('website-song-sync:status', (event) => { requireController(event); return getWebsiteSyncStatus(); });
   ipcMain.handle('website-song-sync:configure', (event, endpoint: unknown, key: unknown) => {
     requireController(event); return configureWebsiteSync(endpoint, key);
@@ -779,6 +826,7 @@ void app.whenReady().then(async () => {
   screen.on('display-added', notifyDisplaysChanged);
   screen.on('display-metrics-changed', notifyDisplaysChanged);
   screen.on('display-removed', (_event, display) => {
+    stageDisplayRemoved(display.id);
     if (projection.displayId === display.id) {
       if (output && !output.isDestroyed()) {
         output.webContents.setAudioMuted(true);
@@ -792,6 +840,9 @@ void app.whenReady().then(async () => {
   });
 
   createController();
+  startObsControl((state) => {
+    if (controller && !controller.isDestroyed()) controller.webContents.send('obs-control:changed', state);
+  });
   app.on('activate', () => {
     if (!controller) createController();
   });

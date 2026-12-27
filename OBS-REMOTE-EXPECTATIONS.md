@@ -1,6 +1,7 @@
 # OBS Remote: expectations
 
-Status: requested future feature; not implemented or tested.
+Status: implemented in source and checked against a simulated OBS server. Not yet
+verified with actual OBS Studio.
 
 OBS Remote is for controlling OBS Studio from Bethel Presenter. It is
 separate from the existing Presenter OBS browser outputs and Projector Mirror,
@@ -24,8 +25,8 @@ which send presentation content to OBS.
 - Show a preview of the current live output and support OBS Studio Mode.
 - Make other OBS controls and settings available on this page rather than
   crowding the compact control described below.
-- The request is for all practical OBS options; the exact supported controls,
-  OBS versions and boundaries still need to be agreed before implementation.
+- The request is for all practical OBS options. The decisions below list what is
+  included so far.
 
 ## Compact control over Bible and Songs
 
@@ -39,20 +40,30 @@ which send presentation content to OBS.
 - Keep Bible and Songs usable; the control should not obscure important
   navigation or Live actions.
 
-## Details to decide before implementation
+## Decisions made in the first implementation
 
-- What automatic discovery should cover: OBS on the same computer, other
-  computers on the local network, or both; and what manual host/address
-  fallback is needed.
-- How WebSocket authentication, password storage and connection security
-  should work. Do not put credentials in backups, logs or exports.
-- Which OBS actions beyond scenes, live preview and Studio Mode belong on the
-  full page, including whether streaming and recording controls are wanted.
-- In Studio Mode, whether a quick scene choice changes Preview or Program,
-  and how transitions to the live Program output should be handled.
-- How the live preview should behave when unavailable or disconnected, and
-  the acceptable performance and refresh rate.
-- The floating control's exact placement, drag behavior, persistence and
-  keyboard/accessibility behavior.
-- Appropriate confirmations and clear feedback for actions that change a live
-  broadcast, and behavior when OBS disconnects or changes outside Presenter.
+These are working defaults and can be changed.
+
+- Discovery runs only when the operator chooses **Find OBS**. It checks this
+  computer, then up to four joined private /24 networks, on the entered port. An
+  address and port can always be entered by hand.
+- The OBS challenge-response login is used, so the password is not sent as plain
+  text. A remembered password is encrypted by Windows secure storage and tied to
+  its address. It is not included in backups, logs or exports.
+- The full page also has streaming, recording, virtual camera, transitions, audio
+  levels, source visibility and OBS health. OBS profiles, scene collections,
+  filters, replay buffer, hotkeys and scene editing are not included.
+- In Studio Mode a scene choice changes Preview only; a separate Transition
+  button sends it to Program. If Studio Mode changed in OBS meanwhile, the choice
+  is refused instead of reaching the broadcast.
+- Pictures are still images refreshed about once a second while the full page is
+  open. They show a message when unavailable.
+- The compact control is a tab in the right page margin, shown only while OBS is
+  connected or reconnecting. It opens by click, keyboard or dragging inward, and
+  closes with its button or Escape. Its position is fixed. While open it covers
+  part of the right-hand column, so close it before using what is beneath.
+- Starting or stopping the stream, and stopping the recording or virtual camera,
+  asks for confirmation. Scene changes do not, to keep them quick.
+- Changes made in OBS appear in Presenter. When the connection is lost, live
+  details are cleared and Presenter retries; it does not retry after a rejected
+  password or when OBS disconnects it on purpose.

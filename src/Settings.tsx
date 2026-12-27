@@ -169,6 +169,7 @@ export function Settings(props: {
       <div id="settings-panel-Sync" role="tabpanel" aria-labelledby="settings-tab-Sync" hidden={tab !== 'Sync'}>
         <section className="settings-section"><h2>Website sync</h2><p className="muted">Downloading songs is manual. Review and confirm the merge in Songs &gt; Import &amp; backup.</p>
           <p className="muted">The download-only sync includes shared unpublished songs, excludes retired songs from new exports and never deletes absent copies or overwrites local edits.</p>
+          <p className="muted">Announcements use the same address and branch key. Sync them on the Announcements page.</p>
           <p className="muted">Check and review media separately in Media. After a website restore, the Owner coordinates Presenter review manually.</p>
           <label className="select-label">Website address<input type="url" value={endpoint} disabled={syncBusy}
             onChange={(event) => setEndpoint(event.target.value)} placeholder="HTTPS address supplied by the Owner" /></label>

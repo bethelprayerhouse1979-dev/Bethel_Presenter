@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RemoteStatus } from '../shared/display';
+import type { DisplayInfo, RemoteStatus } from '../shared/display';
+import { HomeStage } from './HomeStage';
 import { RemoteQr } from './RemoteQr';
 import { remoteAddressKey } from './remoteAddress';
+import { connectionLabels, useObsControl } from './useObsControl';
 import './home.css';
 
 function Art({ kind }: { kind: 'bible' | 'songs' | 'remote' | 'blade' }) {
@@ -30,8 +32,9 @@ function Feature({ name, description, kind, open, actionLabel, children }: {
   </article>;
 }
 
-export function Home({ openBible, openSongs, openRemote }: {
-  openBible: () => void; openSongs: () => void; openRemote: () => void;
+export function Home({ openBible, openSongs, openRemote, openObs, openAnnouncements, displays, projectorDisplayId, openStage }: {
+  openBible: () => void; openSongs: () => void; openRemote: () => void; openObs: () => void; openAnnouncements: () => void;
+  displays: DisplayInfo[] | null; projectorDisplayId: number | null; openStage: () => void;
 }) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -40,6 +43,7 @@ export function Home({ openBible, openSongs, openRemote }: {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showQr, setShowQr] = useState(false);
+  const obs = useObsControl().state?.connection ?? 'disconnected';
   const refreshId = useRef(0);
   const busyRef = useRef(false);
 
@@ -123,11 +127,13 @@ export function Home({ openBible, openSongs, openRemote }: {
           </div>}
         </div>
       </Feature>
-      <Feature name="OBS Blade" description="A dedicated overlay workspace." kind="blade">
+      <Feature name="OBS Remote" description="Switch scenes and run the broadcast." kind="blade" open={openObs} actionLabel="Open OBS Remote">
+        <div className={`home-remote-state${obs === 'connected' ? ' is-on' : ''}`} role="status"><span aria-hidden="true" />{connectionLabels[obs]}</div>
         <div className="home-future-actions"><button type="button" className="home-text-button" onClick={openRemote}>Configure existing OBS outputs →</button></div>
       </Feature>
     </div>
-    <div className="home-future"><div><span className="home-future-icon" aria-hidden="true">✦</span><div><strong>Bethel Announcements</strong><p>A dedicated announcements workspace.</p></div></div><span className="home-coming">COMING SOON</span></div>
+    <HomeStage displays={displays} projectorDisplayId={projectorDisplayId} remoteUrl={running && url ? url : null} openControls={openStage} />
+    <div className="home-future"><div><span className="home-future-icon" aria-hidden="true">✦</span><div><strong>Bethel Announcements</strong><p>Sync from the church website, then show them even when offline.</p></div></div><button type="button" className="button button-outline" onClick={openAnnouncements}>Open Announcements</button></div>
     <p className="home-footnote">Early testing build · Check your phone, OBS and projector before a service. Remote uses unencrypted local HTTP; use a trusted staff-only network.</p>
   </section>;
 }

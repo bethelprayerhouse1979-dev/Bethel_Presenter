@@ -103,6 +103,79 @@ which can leave stale lyrics visible. The monitor warning is not overlaid on
 the broadcast. Test timing, load, transparency, reconnection and failure
 handling on the actual laptop, network, projector and OBS before service use.
 
+### Phone chat
+
+While Remote is on, a **CHAT** tab on the left edge of Presenter opens a short
+chat with the approved phones. Phones have a **Chat** button at the bottom right.
+
+- It is one shared conversation: the PC operator and every approved phone,
+  including view-only ones, can read and write. Unapproved or removed phones cannot.
+- New messages show a count and a short pop-up on both sides. One-tap replies are
+  available. Messages never appear on the projector, OBS outputs or mirror.
+- Messages can be 500 characters and the newest 200 are kept in memory only.
+  **Clear chat** or closing Presenter removes them.
+- A phone gets messages only while the remote page is open and its screen is on.
+- Like the rest of the remote, chat uses unencrypted HTTP on the local network.
+
+### Stage view
+
+A black screen for the singers and speaker. Turn it on under **Stage view** on
+the Home page and choose where it shows:
+
+| Choice | Where it shows |
+| --- | --- |
+| Link only | `http://<this PC>:47836/stageview` on a phone, tablet or TV browser |
+| Second screen + link | The first screen beside the one with the controls, and the link |
+| Third screen + link | The next screen after that, and the link |
+
+- **Songs** show the Live slide and, below it, the whole next stanza or only its
+  first line. **Bible** shows the Live verse and reference. When Live is blank or
+  stopped, only the timer and typed message remain.
+- A red **timer** stays in the top right corner. It counts down or up. After zero
+  it keeps counting as a minus time, in white on red.
+- **Quick type** shows each letter on the stage as it is typed, beside the timer.
+  It never appears on the projector, OBS or the phone remote, and stays until cleared.
+- The **STAGE** tab on the left edge opens the timer and Quick type on any page.
+  It turns gold while a message is showing.
+- The link needs Remote to be on. A new device enters the remote code and is
+  approved once, like a phone remote. View-only approval is enough.
+- The projector and Stage view cannot use the same screen. Windows must be set to
+  extend its screens, not duplicate them.
+- If the stage screen is unplugged or closed with Escape, Stage view continues on
+  the link. If a device loses the network, it keeps its last words and says so.
+- Stage view starts off each time; the choices are remembered. Set tablets and
+  TVs not to sleep, because a web page on the local network cannot prevent it.
+
+### OBS Remote
+
+**OBS Remote** controls OBS Studio 28 or later through its built-in WebSocket
+server. It is separate from the browser outputs above and does not need the
+phone remote to be running. In OBS choose **Tools > WebSocket Server Settings**,
+turn on **Enable WebSocket server** and copy the password from **Show Connect
+Info**. In Presenter open **OBS Remote**, choose **Find OBS** or enter the
+address and port (normally 4455), then connect.
+
+- The page offers scenes, Studio Mode, live and preview pictures, streaming,
+  recording, virtual camera, transitions, audio levels, source visibility and
+  OBS health. Starting or stopping the stream, and stopping the recording or
+  virtual camera, asks for confirmation.
+- While connected, an **OBS** tab on the right edge of Bible and Songs opens
+  scene switching and Studio Mode only. Click it or drag it inward; Escape
+  closes it. While open it covers part of the right-hand column.
+- With Studio Mode on, choosing a scene changes Preview only and **Transition
+  Preview to LIVE** sends it out. With Studio Mode off, choosing a scene changes
+  the broadcast immediately.
+- **Find OBS** runs only when pressed. It checks this computer and then the
+  private /24 networks it is joined to, on the entered port.
+- The password is kept in Windows secure storage for the address it was entered
+  for and is never sent to a different address. OBS WebSocket traffic is not
+  encrypted; use a trusted staff-only network.
+- If OBS closes or stops answering, Presenter clears its scene and LIVE details
+  and retries. It never repeats a command after reconnecting.
+
+This was checked against a simulated OBS server only. Verify it with the actual
+OBS computer, scenes, audio and stream before service use.
+
 The latest unsigned x64 test installer, including screen-free output and
 schedule files, is
 `release-output-schedule-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe`
@@ -190,6 +263,27 @@ The installer is not signed; Windows may warn. Application EXE icon/version
 resource editing was skipped to avoid downloading an uncached helper.
 Physical projector readability, real remote devices, installed-app behavior,
 full recovery and website interoperability were unverified at that time.
+
+## Bethel Announcements
+
+**Announcements** downloads the branch's announcements from the church website
+and keeps them on this computer, so they can be shown without internet.
+
+- Save the website address and branch key once in **Settings > Sync**. They are
+  the same ones used for media. Then open **Announcements** and choose **Sync now**.
+- Sync is manual and download-only. It never changes the website or the Live
+  output. If it fails or the computer is offline, the last download is kept.
+- Choose English + Tamil, English or Tamil. A missing language falls back to the
+  one that exists. The first slide has the title, date, time and venue; longer
+  details are split over the following slides.
+- Selecting an announcement only previews it. **Go Live** sends the selected
+  slide to the projector, OBS lower third and phone Live view. While it is Live,
+  Previous, Next and the slide list change the output.
+- Finished announcements move to **Past**.
+
+The website must provide the endpoint in
+[ANNOUNCEMENTS-CONTRACT.md](ANNOUNCEMENTS-CONTRACT.md). Until it does, Sync now
+says that the website does not offer announcements yet.
 
 ## Set up the Bible
 

@@ -1,7 +1,10 @@
 import type { BibleLibrary, BibleSlide, LogoSettings, MediaLibrary, PresenterAPI, ProjectionContent, ProjectionState, RecentBibleReference, ServiceSlot, SongLive } from '../../shared/display';
 import type { SongHistoryItem, SongLibrary, SongOperationResult, SongRecord, SongStage } from '../../shared/songs';
 import { obsDefaults } from '../../shared/obs';
+import type { StageState } from '../../shared/stage';
+import { defaultObsPort, emptyObsDetails } from '../../shared/obsControl';
 
+const mockStage: StageState = { enabled: false, output: 'link', displayId: null, next: 'stanza', message: '', timer: { mode: 'down', seconds: 1800, startedAt: null, elapsed: 0 }, notice: null };
 const clone = <T,>(value: T): T => structuredClone(value);
 const makeSong = (id: string, title: string, lyrics: string[]): SongRecord => ({
   id, origin: 'local', website: null, hidden: false, acknowledged: false, reviewed: false, issues: [],
@@ -148,6 +151,31 @@ export const presenter: PresenterAPI = {
   onRemoteSettingsRequest: () => () => {},
   replyRemoteSettings: () => {},
   onRemoteNavigation: () => () => {},
+  getRemoteChat: async () => ({ session: 'mock', running: false, online: [], messages: [] }),
+  sendRemoteChat: async () => { throw new Error('Mock only: no phone is connected.'); },
+  clearRemoteChat: async () => undefined,
+  onRemoteChatChanged: () => () => undefined,
+  getStage: async () => mockStage,
+  startStage: async () => { throw new Error('Mock only: Stage view is unavailable.'); },
+  stopStage: async () => mockStage,
+  setStageNext: async () => mockStage,
+  setStageMessage: async () => mockStage,
+  changeStageTimer: async () => mockStage,
+  onStageChanged: () => () => undefined,
+  getStageView: async () => { throw new Error('Mock only: Stage view is unavailable.'); },
+  onStageViewChanged: () => () => undefined,
+  getAnnouncements: async () => ({ syncedAt: null, branchName: null, announcements: [] }),
+  syncAnnouncements: async () => syncUnavailable(),
+  getObsControl: async () => ({ connection: 'disconnected', host: '127.0.0.1', port: defaultObsPort, autoConnect: false,
+    passwordSaved: false, error: null, notice: null, ...emptyObsDetails() }),
+  findObs: async () => [],
+  connectObs: async () => { throw new Error('Mock only: OBS Studio is not contacted.'); },
+  disconnectObs: async () => { throw new Error('Mock only: OBS Studio is not contacted.'); },
+  forgetObs: async () => { throw new Error('Mock only: OBS Studio is not contacted.'); },
+  obsAction: async () => { throw new Error('Mock only: OBS Studio is not contacted.'); },
+  getObsPictures: async () => ({ program: null, preview: null }),
+  getObsHealth: async () => { throw new Error('Mock only: OBS Studio is not contacted.'); },
+  onObsControlChanged: () => () => undefined,
   getObsSettings: async () => ({ version: 1, revision: 0, outputs: clone(obsDefaults) }),
   saveObsSettings: async () => { throw new Error('Mock only: OBS settings are not saved.'); },
   importObsArtwork: async () => { throw new Error('Mock only: OBS artwork is not imported.'); },

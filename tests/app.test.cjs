@@ -24,9 +24,12 @@ test('home cards navigate and Remote remembers the selected network without star
     await page.getByRole('button', { name: 'Open Songs' }).click();
     await page.getByRole('region', { name: 'Song library' }).waitFor();
     await navigate(page, 'Home');
-    await page.getByRole('heading', { name: 'OBS Blade' }).waitFor();
+    await page.getByRole('heading', { name: 'OBS Remote' }).waitFor();
     await page.getByText('Bethel Announcements').waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Open OBS Blade' }).count(), 0);
+    await page.getByRole('button', { name: 'Open OBS Remote' }).click();
+    await page.getByRole('heading', { name: 'Connect to OBS Studio' }).waitFor();
+    assert.equal((await page.evaluate(() => window.presenter.getObsControl())).connection, 'disconnected');
+    await navigate(page, 'Home');
     await page.getByRole('button', { name: 'Configure existing OBS outputs' }).click();
     await page.getByRole('heading', { name: 'Remote access' }).waitFor();
     await page.getByLabel('Set code', { exact: true }).fill('fictional-home-code');

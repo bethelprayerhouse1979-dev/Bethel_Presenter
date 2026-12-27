@@ -7,9 +7,11 @@ Where old proposals conflict, this handoff and the current code take priority.
 
 ## Current output, schedule and remote follow-up
 
-- [ ] Design and implement future OBS Studio control as described in
+- Implemented in source: OBS Studio control as described in
   [OBS Remote expectations](OBS-REMOTE-EXPECTATIONS.md). This is separate from
   the existing Presenter OBS browser outputs and Projector Mirror.
+- [ ] Verify OBS Remote with actual OBS Studio on Windows: discovery, password,
+  scenes, Studio Mode, audio, streaming, recording and reconnection.
 - Implemented in source: neutral song selection, two-press Enter, dismissible
   song messages, phone Schedule drawer and a separate device-access section.
 - Implemented in source: user-selected schedule files, preview/confirmation,
@@ -49,6 +51,18 @@ Where old proposals conflict, this handoff and the current code take priority.
   `release-output-schedule-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe` was
   verified but not installed or run; it shares the identity/version of previous
   0.6.1 builds and may replace them.
+
+## Stage view follow-up
+
+- [x] Stage view on the link, second or third screen with next lyrics, timer and Quick type.
+- [ ] Check it on Windows with two and three real screens, and on a real tablet or TV browser.
+
+## Announcements and phone chat follow-up
+
+- [x] Download announcements from the website, keep them offline and present them.
+- [x] Chat between approved phones and the PC operator.
+- [ ] Add the endpoint in `ANNOUNCEMENTS-CONTRACT.md` to the website and test a real sync.
+- [ ] Check both features on Windows with a projector, OBS lower thirds and real phones.
 
 ## Completed decisions and behavior
 

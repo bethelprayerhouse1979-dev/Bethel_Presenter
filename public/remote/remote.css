@@ -51,6 +51,25 @@ h2, h3 { margin: 0; color: #6e1212; font: 700 17px/1.2 Baloo, sans-serif; }
 .schedule { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(86vw, 360px); max-width: none; height: 100vh; height: 100dvh; max-height: none; padding: 14px; border: 0; border-radius: 0 14px 14px 0; background: white; }
 .schedule::backdrop { background: #21131699; }
 .schedule .scroll-list { max-height: calc(100% - 65px); }
+#approved { padding-bottom: 76px; }
+.open-chat { position: fixed; z-index: 5; right: 16px; bottom: 16px; min-width: 76px; border-color: #0f416c; border-radius: 22px; background: #175b94; box-shadow: 0 4px 14px #0004; }
+.open-chat.has-unread { border-color: #6b4708; background: #8a5a0a; }
+.chat-notice { position: fixed; z-index: 5; right: 16px; bottom: 70px; left: 16px; max-width: 420px; max-height: 120px; margin-left: auto; overflow: hidden; border: 1px solid #d9b65f; background: #fcf4df; color: #26201f; font-weight: 400; text-align: left; overflow-wrap: anywhere; box-shadow: 0 4px 14px #0003; }
+.chat { position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 520px); max-width: none; height: min(78vh, 620px); height: min(78dvh, 620px); max-height: none; padding: 14px; border: 0; border-radius: 16px 16px 0 0; background: white; }
+.chat[open] { display: flex; flex-direction: column; gap: 8px; }
+.chat::backdrop { background: #21131699; }
+.chat .pane-heading, .chat p { margin: 0; }
+.chat-note { color: #6b6264; font-size: 11px; }
+.chat-messages { flex: 1; min-height: 60px; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; }
+.chat-messages li { align-self: flex-start; max-width: 86%; }
+.chat-messages li.is-mine { align-self: flex-end; }
+.chat-messages small { color: #6b6264; font-size: 10px; }
+.chat-messages li p { margin-top: 2px; padding: 8px 11px; border-radius: 12px; background: #f4eee4; overflow-wrap: anywhere; }
+.chat-messages li.is-mine p { background: #175b94; color: white; }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-quick button { min-height: 44px; padding: 7px 12px; border-color: #ece2d4; background: #faf6ef; color: #26201f; font-weight: 400; }
+.chat form { display: flex; gap: 8px; }
+.chat form input { flex: 1; min-width: 0; font-size: 16px; }
 #role { margin: 6px 0; font-size: 11px; color: #6b6264; }
 .slides { display: grid; gap: 8px; margin-top: 8px; }
 .slide { width: 100%; padding: 10px; border: 1px solid #ece2d4; border-radius: 9px; background: white; color: #26201f; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }

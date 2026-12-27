@@ -9,11 +9,16 @@ import { Settings } from './Settings';
 import { Home } from './Home';
 import type { SettingsTab } from './Settings';
 import { StartOutput } from './StartOutput';
+import { AnnouncementsPage } from './AnnouncementsPage';
+import { RemoteChat } from './RemoteChat';
+import { StagePanel } from './StagePanel';
+import { ObsPage } from './ObsPage';
+import { ObsQuick } from './ObsQuick';
 import { Shortcuts } from './Shortcuts';
 import type { ShortcutAction } from './Shortcuts';
 
 type Theme = 'light' | 'dark';
-type Page = 'home' | 'bible' | 'songs' | 'media' | 'settings';
+type Page = 'home' | 'bible' | 'songs' | 'media' | 'announcements' | 'obs' | 'settings';
 
 function initialTheme(): { theme: Theme; error: string | null } {
   try {
@@ -66,6 +71,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<'chat' | 'stage' | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('Display');
   const [maintenanceRequest, setMaintenanceRequest] = useState(0);
   const [bibleOutput, setBibleOutput] = useState(initialBibleOutput);
@@ -285,6 +291,8 @@ export function App() {
         <button type="button" aria-current={page === 'media' ? 'page' : undefined} onClick={() => navigate('media')}>Media</button>
         <button type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Settings</button>
         <button type="button" aria-current={page === 'songs' ? 'page' : undefined} onClick={() => navigate('songs')}>Songs</button>
+        <button type="button" aria-current={page === 'announcements' ? 'page' : undefined} onClick={() => navigate('announcements')}>Announcements</button>
+        <button type="button" aria-current={page === 'obs' ? 'page' : undefined} onClick={() => navigate('obs')}>OBS Remote</button>
       </nav>}
 
       {outputOpen && <aside className="drawer output-drawer" aria-labelledby="output-settings-title">
@@ -339,7 +347,8 @@ export function App() {
         <div className="global-messages" role="status">{[appearance.error, slideAppearance.error, bibleOutput.error, actionError, projectionError, projection?.notice].filter(Boolean).map((message) => <p className="warning" key={message}>{message}</p>)}</div>}
 
       <main className={`workspace-content${page === 'songs' ? ' workspace-content-songs' : ''}`}>
-        {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')}
+        {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')} openObs={() => navigate('obs')} openAnnouncements={() => navigate('announcements')}
+          displays={displays} projectorDisplayId={projection?.displayId ?? null} openStage={() => setSidePanel('stage')}
           openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
         <div className="bible-page" hidden={page !== 'bible'}>
           <BiblePanel busy={busy} perform={perform} verseRole={verseRole} setVerseRole={setVerseRole}
@@ -352,6 +361,9 @@ export function App() {
         </div>
         {page === 'media' && <MediaPanel library={mediaLibrary} busy={busy || mediaBusy} active={Boolean(active)}
           perform={perform} performMedia={performMedia} />}
+        {page === 'announcements' && <AnnouncementsPage projection={projection} active={Boolean(active)} busy={busy} perform={perform}
+          appearance={slideAppearance.value} mediaLibrary={mediaLibrary} openSync={() => { setSettingsTab('Sync'); navigate('settings'); }} />}
+        {page === 'obs' && <ObsPage openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
         {page === 'settings' && <Settings initialTab={settingsTab} displays={displays} selectedDisplay={selectedDisplay}
           setSelectedDisplay={setSelectedDisplay} displayError={displayError} loadingDisplays={loadingDisplays} refreshDisplays={refreshDisplays}
           active={Boolean(active)} busy={busy} projection={projection} perform={perform}
@@ -363,6 +375,9 @@ export function App() {
       {startOpen && <StartOutput displays={displays} selected={selectedDisplay} select={setSelectedDisplay} loading={loadingDisplays}
         error={displayError} refresh={refreshDisplays} projection={projection} remoteRunning={remoteRunning}
         onClose={() => setStartOpen(false)} onStarted={accept} />}
+      {(page === 'bible' || page === 'songs') && <ObsQuick />}
+      <StagePanel open={sidePanel === 'stage'} setOpen={(open) => setSidePanel((current) => open ? 'stage' : current === 'stage' ? null : current)} />
+      <RemoteChat open={sidePanel === 'chat'} setOpen={(open) => setSidePanel((current) => open ? 'chat' : current === 'chat' ? null : current)} stageOpen={sidePanel === 'stage'} />
       <Shortcuts invoke={shortcut} />
     </div>
   );
