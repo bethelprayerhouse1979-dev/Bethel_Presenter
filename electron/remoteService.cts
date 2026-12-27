@@ -1,0 +1,494 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import fs = require('node:fs/promises');
+import path = require('node:path');
+import type { ProjectionState, RecentBibleReference, RemoteCommand, RemotePending, RemoteStatus } from '../shared/display';
+import { songContent } from '../shared/songs';
+import { getBibleChapters, getBibleLibrary, getBibleVerses } from './bible.cjs';
+import { getSongs } from './songs.cjs';
+import { approveRemoteDevice, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
+import { getObsSettings, readObsArtwork } from './obs.cjs';
+import { isObsSlot } from '../shared/obs';
+
+const port = 47836;
+const pendingLifetime = 5 * 60_000;
+const pending = new Map<string, RemotePending & { tokenHash: string; generation: string; expires: number }>();
+const attempts = new Map<string, { count: number; until: number }>();
+const mirrorClients = new Map<string, { lastSeen: number; ok: boolean }>();
+let server: Server | null = null;
+let boundAddress: string | null = null;
+let transition = false;
+let serviceError: string | null = null;
+let notify: () => void = () => {};
+let getProjection: () => ProjectionState;
+let getRecent: () => RecentBibleReference[];
+let present: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<'confirmed' | 'unknown'>;
+let mirrorFrame: () => Promise<Buffer | null>;
+
+export class RemoteActionError extends Error {}
+
+export function remoteAddresses(): string[] {
+  const found = new Set<string>();
+  for (const entries of Object.values(networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.family !== 'IPv4' || entry.internal) continue;
+      const octets = entry.address.split('.').map(Number);
+      if (octets.length !== 4) continue;
+      if (octets[0] === 10 || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+          (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254)) found.add(entry.address);
+    }
+  }
+  return [...found].sort().concat('127.0.0.1');
+}
+
+function prune(): void {
+  const now = Date.now();
+  let changed = false;
+  for (const [key, request] of pending) {
+    if (request.expires <= now) { pending.delete(key); changed = true; }
+  }
+  for (const [key, attempt] of attempts) if (attempt.until <= now) attempts.delete(key);
+  if (changed) notify();
+}
+
+export async function remoteStatus(): Promise<RemoteStatus> {
+  prune();
+  return {
+    running: server !== null && boundAddress !== null,
+    address: boundAddress,
+    url: boundAddress ? `http://${boundAddress}:${port}/remote` : null,
+    addresses: remoteAddresses(),
+    pending: [...pending.values()].map(({ id, name }) => ({ id, name })),
+    devices: await remoteDevices(),
+    error: serviceError,
+  };
+}
+
+function tokenHash(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function cookieToken(request: IncomingMessage): string | null {
+  const values = (request.headers.cookie ?? '').split(';').map((part) => part.trim())
+    .filter((part) => part.startsWith('presenter_remote='));
+  if (values.length !== 1) return null;
+  const token = values[0].slice('presenter_remote='.length);
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
+
+function headers(response: ServerResponse): void {
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+}
+
+function json(response: ServerResponse, status: number, value: unknown): void {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(value));
+}
+
+async function body(request: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += data.length;
+    if (size > 2048) throw new Error('Request too large.');
+    parts.push(data);
+  }
+  return JSON.parse(Buffer.concat(parts).toString('utf8'));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function exactQuery(query: URLSearchParams, names: string[]): boolean {
+  const keys = [...query.keys()];
+  return keys.length === names.length && names.every((name) => query.getAll(name).length === 1);
+}
+
+function referenceNumber(value: string | null, maximum: number): number | null {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number <= maximum ? number : null;
+}
+
+function parseCommand(value: unknown): RemoteCommand | null {
+  if (!isRecord(value)) return null;
+  const integer = (item: unknown, min: number, max: number): item is number =>
+    typeof item === 'number' && Number.isSafeInteger(item) && item >= min && item <= max;
+  if (value.kind === 'bible' && Object.keys(value).length === 6 &&
+      integer(value.book, 1, 200) && integer(value.chapter, 1, 1000) && integer(value.verse, 1, 10000) &&
+      typeof value.primaryId === 'string' && value.primaryId.length > 0 && value.primaryId.length <= 100 &&
+      typeof value.secondaryId === 'string' && value.secondaryId.length > 0 && value.secondaryId.length <= 100) {
+    return { kind: 'bible', book: value.book, chapter: value.chapter, verse: value.verse,
+      primaryId: value.primaryId, secondaryId: value.secondaryId };
+  }
+  if (value.kind === 'song' && Object.keys(value).length === 4 && typeof value.id === 'string' &&
+      value.id.length > 0 && value.id.length <= 200 && integer(value.generation, 0, Number.MAX_SAFE_INTEGER) &&
+      integer(value.index, 0, 999)) {
+    return { kind: 'song', id: value.id, generation: value.generation, index: value.index };
+  }
+  return null;
+}
+
+async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  headers(response);
+  const address = boundAddress;
+  const activeServer = server;
+  if (!address || request.headers.host !== `${address}:${port}`) { json(response, 403, { error: 'Invalid address.' }); return; }
+  const url = new URL(request.url ?? '/', `http://${address}:${port}`);
+  const pathname = url.pathname;
+  if (request.method === 'GET' && (pathname === '/mirror' || pathname === '/mirror/' ||
+      pathname === '/mirror-monitor' || pathname === '/mirror/mirror.js' || pathname === '/mirror/mirror.css' ||
+      pathname === '/mirror/monitor.js' || pathname === '/mirror/monitor.css')) {
+    const file = pathname === '/mirror' || pathname === '/mirror/' ? 'index.html' :
+      pathname === '/mirror-monitor' ? 'monitor.html' : pathname.slice('/mirror/'.length);
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'mirror', file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' :
+      file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
+    response.end(contents); return;
+  }
+  if (request.method === 'GET' && pathname === '/mirror/frame') {
+    const client = url.searchParams.get('client');
+    if ((!client && !exactQuery(url.searchParams, [])) || (client && (!exactQuery(url.searchParams, ['client']) || !/^[a-f0-9]{16}$/.test(client)))) {
+      json(response, 400, { error: 'Invalid mirror request.' }); return;
+    }
+    const now = Date.now();
+    for (const [id, info] of mirrorClients) if (now - info.lastSeen > 120_000) mirrorClients.delete(id);
+    if (client && !mirrorClients.has(client) && mirrorClients.size >= 32) { json(response, 429, { error: 'Too many mirror sources.' }); return; }
+    try {
+      const frame = await mirrorFrame();
+      if (client) mirrorClients.set(client, { lastSeen: Date.now(), ok: true });
+      if (frame === null) {
+        const state = getProjection();
+        response.writeHead(204, state.status !== 'stopped' && state.displayId === null ? { 'X-Presenter-Mirror': 'no-projector' } : {});
+        response.end(); return;
+      }
+      response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(frame); return;
+    } catch {
+      if (client) mirrorClients.set(client, { lastSeen: Date.now(), ok: false });
+      json(response, 503, { error: 'Projector capture is unavailable.' }); return;
+    }
+  }
+  if (request.method === 'GET' && pathname === '/mirror/clients') {
+    if (!exactQuery(url.searchParams, [])) { json(response, 400, { error: 'Invalid mirror request.' }); return; }
+    const now = Date.now();
+    for (const [id, info] of mirrorClients) if (now - info.lastSeen > 120_000) mirrorClients.delete(id);
+    json(response, 200, [...mirrorClients.values()].map((info) => ({ active: info.ok && now - info.lastSeen <= 5000 }))); return;
+  }
+  const obsAliases: Record<string, string> = { a: 'A1', b: 'B1', c: 'C1', d: 'D1', e: 'E1', g: 'G1' };
+  const obsPath = pathname.slice(1).replace(/\.html$/i, '').toLowerCase();
+  const obsSlot = obsAliases[obsPath] ?? obsPath.toUpperCase();
+  if (request.method === 'GET' && isObsSlot(obsSlot)) {
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'obs', 'index.html'));
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); response.end(contents); return;
+  }
+  if (request.method === 'GET' && (pathname === '/obs/output.js' || pathname === '/obs/output.css')) {
+    const file = pathname.endsWith('.js') ? 'output.js' : 'output.css';
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'obs', file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
+    response.end(contents); return;
+  }
+  if (request.method === 'GET' && pathname.startsWith('/obs/art/')) {
+    const contents = await readObsArtwork(pathname.slice('/obs/art/'.length));
+    response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(contents); return;
+  }
+  if (request.method === 'GET' && pathname === '/obs/api') {
+    if (!exactQuery(url.searchParams, ['slot']) || !isObsSlot(url.searchParams.get('slot'))) {
+      json(response, 400, { error: 'Invalid OBS output.' }); return;
+    }
+    const slot = url.searchParams.get('slot');
+    if (!isObsSlot(slot)) { json(response, 400, { error: 'Invalid OBS output.' }); return; }
+    const settings = await getObsSettings();
+    const config = settings.outputs[slot];
+    const state = getProjection();
+    let primary: string | null = null, secondary: string | null = null, reference: string | null = null;
+    if (state.status === 'live' && state.bible?.translations) {
+      const translations = state.bible.translations;
+      primary = config.bibleLanguage !== 'secondary' ? translations.primary.text : null;
+      secondary = config.bibleLanguage !== 'primary' ? translations.secondary.text : null;
+      const missing = (config.bibleLanguage !== 'secondary' && !primary) || (config.bibleLanguage !== 'primary' && !secondary);
+      if (missing) { primary = null; secondary = null; }
+      if (config.reference && !missing) reference = [
+        config.bibleLanguage !== 'secondary' ? translations.primary.reference : null,
+        config.bibleLanguage !== 'primary' ? translations.secondary.reference : null,
+      ].filter(Boolean).join(' / ');
+    } else if (state.status === 'live' && !state.bible && !state.media) primary = state.song?.slides[state.song.index]?.text ?? state.text;
+    json(response, 200, { revision: settings.revision, config, visible: Boolean(primary || secondary), primary, secondary, reference });
+    return;
+  }
+  const fonts: Record<string, RegExp> = {
+    '/remote/inter.ttf': /^Inter-Variable-[A-Za-z0-9_-]+\.ttf$/,
+    '/remote/baloo.ttf': /^BalooThambi2-Variable-[A-Za-z0-9_-]+\.ttf$/,
+    '/remote/tamil.ttf': /^NotoSansTamil-Variable-[A-Za-z0-9_-]+\.ttf$/,
+  };
+  if (request.method === 'GET' && pathname && (pathname in fonts || pathname === '/remote/logo.png')) {
+    const assets = path.join(__dirname, '..', '..', 'dist', 'assets');
+    let file = 'logo.png';
+    if (pathname in fonts) {
+      const matches = (await fs.readdir(assets)).filter((entry) => fonts[pathname].test(entry));
+      if (matches.length !== 1) throw new Error('Remote font is unavailable.');
+      file = matches[0];
+    }
+    const contents = await fs.readFile(path.join(assets, file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.ttf') ? 'font/ttf' : 'image/png' });
+    response.end(contents); return;
+  }
+  if (request.method === 'GET' && (pathname === '/remote' || pathname === '/remote/' ||
+      pathname === '/remote/remote.js' || pathname === '/remote/remote.css')) {
+    const file = pathname === '/remote/remote.js' ? 'remote.js' : pathname === '/remote/remote.css' ? 'remote.css' : 'index.html';
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'remote', file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' :
+      file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' });
+    response.end(contents); return;
+  }
+  if (request.method === 'POST' && request.headers.origin !== `http://${address}:${port}`) {
+    json(response, 403, { error: 'Invalid request origin.' }); return;
+  }
+  if (request.method === 'POST' && pathname === '/remote/api/present') {
+    const token = cookieToken(request);
+    if (!token || await remoteDeviceRole(tokenHash(token)) !== 'control') {
+      json(response, 403, { error: 'Control permission is required.' }); return;
+    }
+    if (!request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
+      json(response, 400, { error: 'Invalid request.' }); return;
+    }
+    let value: unknown;
+    try { value = await body(request); } catch { json(response, 400, { error: 'Invalid request.' }); return; }
+    const command = parseCommand(value);
+    if (!command) { json(response, 400, { error: 'Invalid presentation request.' }); return; }
+    const authorized = async () => {
+      if (server !== activeServer || response.destroyed) return false;
+      const role = await remoteDeviceRole(tokenHash(token));
+      return server === activeServer && !response.destroyed && role === 'control';
+    };
+    try {
+      const result = await present(command, authorized);
+      if (!response.destroyed) json(response, result === 'confirmed' ? 200 : 202, { result });
+    } catch (error) {
+      if (!(error instanceof RemoteActionError)) throw error;
+      if (!response.destroyed) json(response, 409, { error: error.message });
+    }
+    return;
+  }
+  if (request.method === 'POST' && pathname === '/remote/api/connect') {
+    prune();
+    const ip = request.socket.remoteAddress ?? '';
+    const attempt = attempts.get(ip);
+    if (attempt && attempt.count >= 8) { json(response, 429, { error: 'Too many attempts. Wait a minute and try again.' }); return; }
+    if (!attempt && attempts.size >= 256) { json(response, 429, { error: 'Too many connection attempts. Try again later.' }); return; }
+    attempts.set(ip, { count: (attempt?.count ?? 0) + 1, until: attempt?.until ?? Date.now() + 60_000 });
+    if (!request.headers['content-type']?.toLowerCase().startsWith('application/json')) {
+      json(response, 400, { error: 'Invalid request.' }); return;
+    }
+    let value: unknown;
+    try { value = await body(request); } catch { json(response, 400, { error: 'Invalid request.' }); return; }
+    if (!isRecord(value) || Object.keys(value).length !== 2 || typeof value.name !== 'string' ||
+        !value.name.trim() || value.name.trim().length > 80 || typeof value.code !== 'string' || value.code.length > 128) {
+      json(response, 400, { error: 'Enter a device name and remote code.' }); return;
+    }
+    const generation = await verifyRemoteCode(value.code);
+    if (!generation) { json(response, 403, { error: 'Incorrect remote code.' }); return; }
+    if (!activeServer || server !== activeServer) { json(response, 503, { error: 'The service stopped. Try again.' }); return; }
+    if (pending.size >= 50) { json(response, 429, { error: 'Too many pending requests. Ask the laptop operator to review them.' }); return; }
+    const existing = cookieToken(request);
+    if (existing && await remoteDeviceRole(tokenHash(existing))) {
+      json(response, 409, { error: 'This browser is already approved.' }); return;
+    }
+    if (generation !== await remoteGeneration() || server !== activeServer) {
+      json(response, 409, { error: 'The service or code changed. Request access again.' }); return;
+    }
+    if (existing) pending.delete(tokenHash(existing));
+    const token = randomBytes(32).toString('base64url');
+    const digest = tokenHash(token);
+    pending.set(digest, { id: randomUUID(), name: value.name.trim(), tokenHash: digest, generation, expires: Date.now() + pendingLifetime });
+    attempts.delete(ip);
+    response.setHeader('Set-Cookie', `presenter_remote=${token}; HttpOnly; SameSite=Strict; Path=/remote; Max-Age=315360000`);
+    json(response, 200, { state: 'pending' }); notify(); return;
+  }
+  if (request.method === 'GET' && pathname === '/remote/api/session') {
+    prune();
+    const token = cookieToken(request);
+    if (!token) { json(response, 200, { state: 'unpaired' }); return; }
+    const digest = tokenHash(token);
+    const role = await remoteDeviceRole(digest);
+    if (role) { json(response, 200, { state: 'approved', role }); return; }
+    const requestInfo = pending.get(digest);
+    if (requestInfo && requestInfo.generation === await remoteGeneration()) {
+      json(response, 200, { state: 'pending' }); return;
+    }
+    if (requestInfo) { pending.delete(digest); notify(); }
+    response.setHeader('Set-Cookie', 'presenter_remote=; HttpOnly; SameSite=Strict; Path=/remote; Max-Age=0');
+    json(response, 200, { state: 'unpaired' }); return;
+  }
+  if (request.method === 'GET' && pathname === '/remote/api/live') {
+    const token = cookieToken(request);
+    if (!token || !await remoteDeviceRole(tokenHash(token))) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    const state = getProjection();
+    json(response, 200, {
+      status: state.status,
+      text: state.status === 'live' ? state.bible?.text ?? state.text : null,
+      reference: state.status === 'live' ? state.bible?.reference ?? null : null,
+      media: state.status === 'live' && state.media ? state.media.name : null,
+      bible: state.status === 'live' && state.bible ? { location: state.bible.location ?? null, primaryId: state.bible.primaryId,
+        secondaryId: state.bible.secondaryId, text: state.bible.text, reference: state.bible.reference,
+        translations: state.bible.translations ?? null } : null,
+      song: state.status === 'live' && state.song?.id ? { id: state.song.id, index: state.song.index,
+        text: state.song.slides[state.song.index].text, label: state.song.slides[state.song.index].label } : null,
+      recent: getRecent(),
+    }); return;
+  }
+  if (request.method === 'GET' && (pathname === '/remote/api/bible' || pathname === '/remote/api/chapters' ||
+      pathname === '/remote/api/verses' || pathname === '/remote/api/schedule' || pathname === '/remote/api/song')) {
+    const token = cookieToken(request);
+    if (!token || !await remoteDeviceRole(tokenHash(token))) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    const authorized = async () => {
+      if (server !== activeServer) return false;
+      const role = await remoteDeviceRole(tokenHash(token));
+      return server === activeServer && role !== null;
+    };
+    if (pathname === '/remote/api/bible') {
+      if (!exactQuery(url.searchParams, [])) { json(response, 400, { error: 'Invalid request.' }); return; }
+      const library = await getBibleLibrary();
+      const primary = library.editions.find((item) => item.id === library.primaryId && !item.error);
+      const secondary = library.editions.find((item) => item.id === library.secondaryId && !item.error);
+      if (!library.ready || !primary || !secondary) { json(response, 409, { error: 'Select and confirm both Bibles on the laptop.' }); return; }
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { primaryId: primary.id, secondaryId: secondary.id,
+        books: primary.books.map((name, index) => ({ number: index + 1, primary: name, secondary: secondary.books[index] ?? '' })) });
+      return;
+    }
+    if (pathname === '/remote/api/chapters' || pathname === '/remote/api/verses') {
+      const names = pathname === '/remote/api/chapters' ? ['book', 'primary', 'secondary'] : ['book', 'chapter', 'primary', 'secondary'];
+      if (!exactQuery(url.searchParams, names)) { json(response, 400, { error: 'Invalid request.' }); return; }
+      const book = referenceNumber(url.searchParams.get('book'), 200);
+      const chapter = pathname === '/remote/api/verses' ? referenceNumber(url.searchParams.get('chapter'), 1000) : null;
+      if (!book || (pathname === '/remote/api/verses' && !chapter)) { json(response, 400, { error: 'Invalid reference.' }); return; }
+      const matches = async () => {
+        const library = await getBibleLibrary();
+        return library.ready && library.primaryId === url.searchParams.get('primary') && library.secondaryId === url.searchParams.get('secondary');
+      };
+      if (!await matches()) { json(response, 409, { error: 'The Bibles changed. Reload the book list.' }); return; }
+      const items = chapter ? await getBibleVerses(book, chapter) : await getBibleChapters(book);
+      if (!await matches()) { json(response, 409, { error: 'The Bibles changed. Reload the book list.' }); return; }
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { items }); return;
+    }
+    const library = await getSongs();
+    if (pathname === '/remote/api/schedule') {
+      if (!exactQuery(url.searchParams, [])) { json(response, 400, { error: 'Invalid request.' }); return; }
+      const songs = new Map(library.songs.map((item) => [item.id, item]));
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { generation: library.generation, songs: library.schedule.map((id) => {
+        const item = songs.get(id);
+        if (!item || item.hidden) throw new Error('Invalid song schedule.');
+        return { id, title: songContent(item).title };
+      }) }); return;
+    }
+    if (!exactQuery(url.searchParams, ['id', 'generation'])) { json(response, 400, { error: 'Invalid request.' }); return; }
+    const id = url.searchParams.get('id');
+    const generationText = url.searchParams.get('generation');
+    if (!id || id.length > 200 || !generationText || !/^(0|[1-9]\d*)$/.test(generationText) ||
+        !Number.isSafeInteger(Number(generationText))) { json(response, 400, { error: 'Invalid song selection.' }); return; }
+    if (Number(generationText) !== library.generation) { json(response, 409, { error: 'The schedule changed. Reload it.' }); return; }
+    const item = library.songs.find((entry) => entry.id === id && !entry.hidden && library.schedule.includes(id));
+    if (!item) { json(response, 404, { error: 'Song is no longer scheduled.' }); return; }
+    const content = songContent(item);
+    if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    json(response, 200, { id, generation: library.generation, title: content.title,
+      slides: content.slides.map((slide) => ({ label: slide.label, text: slide.text })) });
+    return;
+  }
+  json(response, 404, { error: 'Not found.' });
+}
+
+export async function startRemote(address: unknown, currentProjection: () => ProjectionState,
+  recent: () => RecentBibleReference[],
+  onPresent: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<'confirmed' | 'unknown'>,
+  onMirrorFrame: () => Promise<Buffer | null>, onChange: () => void): Promise<RemoteStatus> {
+  if (server || transition) throw new Error('The remote service is already running or changing.');
+  if (typeof address !== 'string' || !remoteAddresses().includes(address)) throw new Error('Select an available local network address.');
+  transition = true;
+  notify = onChange;
+  getProjection = currentProjection;
+  getRecent = recent;
+  present = onPresent;
+  mirrorFrame = onMirrorFrame;
+  const next = createServer((request, response) => {
+    void handle(request, response).catch(() => {
+      serviceError = 'A remote request failed. Check Presenter remote settings and protected storage.';
+      notify();
+      if (!response.headersSent) { headers(response); json(response, 500, { error: 'Remote service error. Check Presenter.' }); }
+      else response.destroy();
+    });
+  });
+  next.requestTimeout = 10_000;
+  next.headersTimeout = 10_000;
+  try {
+    await remoteGeneration();
+    await new Promise<void>((resolve, reject) => {
+      next.once('error', reject);
+      next.listen(port, address, () => { next.removeListener('error', reject); resolve(); });
+    });
+    server = next;
+    boundAddress = address;
+    serviceError = null;
+    next.on('error', () => {
+      if (server !== next) return;
+      serviceError = 'The remote service encountered an error and stopped. Restart it and check the network.';
+      server = null; boundAddress = null; pending.clear(); mirrorClients.clear(); next.closeAllConnections(); next.close(); notify();
+    });
+    notify();
+    return await remoteStatus();
+  } catch (error) {
+    if (next.listening) next.close();
+    throw new Error('Could not start the remote service. Check the selected address, port and Windows firewall.', { cause: error });
+  } finally { transition = false; }
+}
+
+export async function stopRemote(): Promise<RemoteStatus> {
+  if (transition) throw new Error('The remote service is changing. Try again.');
+  if (!server) return remoteStatus();
+  transition = true;
+  const current = server;
+  server = null; boundAddress = null; pending.clear(); attempts.clear(); mirrorClients.clear();
+  try {
+    current.closeAllConnections();
+    await new Promise<void>((resolve, reject) => current.close((error) => error ? reject(error) : resolve()));
+    notify();
+    return await remoteStatus();
+  } finally { transition = false; }
+}
+
+export async function approveRequest(id: unknown, role: unknown): Promise<RemoteStatus> {
+  prune();
+  if (transition) throw new Error('The remote service is changing. Try again.');
+  if (!server) throw new Error('Start the remote service first.');
+  if (typeof id !== 'string' || (role !== 'control' && role !== 'view')) throw new Error('Invalid approval.');
+  const request = [...pending.values()].find((item) => item.id === id);
+  if (!request) throw new Error('This request has expired or was already handled.');
+  transition = true;
+  try {
+    await approveRemoteDevice(request.generation, { id: request.id, name: request.name, role }, request.tokenHash);
+    pending.delete(request.tokenHash);
+    notify();
+    return await remoteStatus();
+  } finally { transition = false; }
+}
+
+export function denyRequest(id: unknown): void {
+  if (typeof id !== 'string') throw new Error('Invalid request.');
+  const entry = [...pending.entries()].find(([, request]) => request.id === id);
+  if (!entry) throw new Error('This request has expired or was already handled.');
+  pending.delete(entry[0]); notify();
+}
+
+export function remoteAccessChanged(): void {
+  pending.clear();
+  notify();
+}

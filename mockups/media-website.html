@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Admin · Media and branch assignments concept</title>
+  <link rel="stylesheet" href="song-concepts.css">
+  <style>
+    [hidden] { display:none !important; }
+    .header-inner { width:min(1280px,100%); margin:auto; display:flex; align-items:center; gap:20px; }
+    .topnav { display:flex; gap:4px; overflow:auto; }
+    .topnav span,.topnav a { padding:9px 10px; white-space:nowrap; color:var(--muted); font-size:12px; font-weight:650; text-decoration:none; }
+    .topnav .active { border-radius:8px; background:var(--selected); color:var(--heading); }
+    .shell { max-width:1280px; margin:auto; padding:24px 24px 50px; }
+    .heading { display:flex; justify-content:space-between; align-items:end; gap:14px; margin-bottom:16px; }
+    .heading p { font-size:12px; margin-top:5px; }
+    .layout { display:grid; grid-template-columns:180px minmax(0,1fr) 260px; gap:14px; align-items:start; }
+    .nav-card { padding:8px; display:grid; gap:3px; }
+    .nav-card button { width:100%; min-height:40px; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:var(--muted); text-align:left; font-size:12px; font-weight:650; }
+    .nav-card button[aria-current="page"] { color:var(--heading); background:var(--selected); }
+    .panel { padding:20px; min-height:470px; }
+    .panel h2 { font-size:23px; }
+    .panel-intro { margin:5px 0 17px; font-size:12px; line-height:1.55; }
+    .panel-stack { display:grid; gap:13px; }
+    .pool-list { border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    .pool-item { display:grid; grid-template-columns:96px minmax(0,1fr) auto; gap:12px; align-items:start; padding:14px; border-bottom:1px solid var(--border); }
+    .pool-item:last-child { border-bottom:0; }
+    .thumb { position:relative; display:grid; place-items:center; aspect-ratio:16/9; width:96px; overflow:hidden; border-radius:8px; background:linear-gradient(145deg,#58303e,#c6826d); color:#fff; text-align:center; }
+    .thumb::before { content:""; position:absolute; width:75%; height:130%; top:35%; left:-20%; border-radius:50%; background:#ffffff19; transform:rotate(-18deg); }
+    .thumb.welcome { background:linear-gradient(135deg,#405a68,#99b0a7); }
+    .thumb.promise { background:linear-gradient(135deg,#705842,#d9bc82); }
+    .thumb.evening { background:linear-gradient(135deg,#273452,#a17a96); }
+    .thumb span { position:relative; max-width:90%; font-size:9px; font-weight:750; letter-spacing:.08em; text-transform:uppercase; }
+    .thumb .play-mark { position:absolute; bottom:4px; right:5px; font-size:10px; }
+    .thumb.empty { background:var(--soft); color:var(--muted); border:1px dashed var(--border); }
+    .pool-item strong { display:block; font-size:12px; overflow-wrap:anywhere; }
+    .pool-item p { font-size:11px; line-height:1.55; margin-top:5px; }
+    .branch-chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:7px; }
+    .branch-chips .pill { font-size:9px; }
+    .pool-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:230px; }
+    .pool-actions button { min-height:31px; font-size:10px; }
+    .branch-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
+    .slot { display:grid; grid-template-columns:125px 96px minmax(0,1fr) auto; gap:12px; align-items:center; padding:11px 0; border-top:1px solid var(--border); }
+    .slot strong { display:block; font-size:12px; }
+    .slot small { display:block; font-size:10px; margin-top:3px; }
+    .slot-media { min-width:0; }
+    .slot-media strong { overflow-wrap:anywhere; }
+    .slot-actions { display:flex; flex-wrap:wrap; gap:5px; }
+    .slot-actions .button { font-size:10px; min-height:31px; }
+    .picker-list { display:grid; gap:8px; }
+    .picker-item { width:100%; display:grid; grid-template-columns:96px minmax(0,1fr) auto; gap:12px; align-items:center; padding:9px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--ink); text-align:left; }
+    .picker-item:hover,.picker-item:focus-visible { border-color:#a97975; background:var(--soft); }
+    .picker-item strong { display:block; overflow-wrap:anywhere; font-size:12px; }
+    .picker-item small { display:block; font-size:10px; margin-top:4px; }
+    .preview-art .thumb { width:min(100%,360px); }
+    .preview-art .thumb span { font-size:20px; }
+    .share-asset { display:flex; align-items:center; gap:12px; }
+    .share-asset strong { font-size:12px; }
+    .side { padding:16px; display:grid; gap:13px; }
+    .side p { font-size:11px; line-height:1.6; }
+    .side .fact { display:flex; justify-content:space-between; gap:8px; font-size:11px; }
+    .side .fact strong { color:var(--heading); }
+    .alert { border-color:#e6d3a9; background:#fff9e9; color:#5f4b1f; }
+    html[data-theme="dark"] .alert { border-color:#806e42; background:#3a2e1d; color:#eed9a4; }
+    .alert strong { color:inherit; }
+    .check-row { display:flex; align-items:start; gap:9px; padding:10px; border:1px solid var(--border); border-radius:9px; font-size:12px; }
+    .check-row input,.radio-row input { accent-color:#a31b1b; margin-top:2px; }
+    .radio-row { display:flex; align-items:start; gap:9px; padding:10px; border:1px solid var(--border); border-radius:9px; font-size:11px; line-height:1.5; }
+    .compare { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .compare > div { background:var(--soft); border:1px solid var(--border); border-radius:9px; padding:11px; }
+    .compare strong { font-size:11px; }
+    .compare p { font-size:11px; margin-top:5px; line-height:1.5; }
+    .dialog-body p { font-size:11px; line-height:1.6; }
+    .dialog-body { max-height:calc(100vh - 105px); overflow:auto; }
+    @media(max-width:1000px) { .layout { grid-template-columns:160px minmax(0,1fr); } .aside { grid-column:1 / -1; } .side { grid-template-columns:repeat(3,1fr); } .side > div:first-child,.side > .notice { grid-column:1 / -1; } }
+    @media(max-width:650px) { .shell { padding:18px 12px 35px; } .header-inner { flex-wrap:wrap; } .topnav { width:100%; } .heading { flex-wrap:wrap; } .layout { grid-template-columns:1fr; } .nav-card { display:flex; overflow:auto; } .nav-card button { width:auto; flex:none; white-space:nowrap; } .aside { grid-column:auto; } .side,.compare { grid-template-columns:1fr; } .side > div:first-child,.side > .notice { grid-column:auto; } .pool-item { grid-template-columns:96px minmax(0,1fr); } .pool-actions { grid-column:2; justify-content:flex-start; max-width:none; } .slot { grid-template-columns:96px minmax(0,1fr); gap:8px; } .slot-label { grid-column:1 / -1; } .slot-actions { grid-column:2; } .picker-item { grid-template-columns:80px minmax(0,1fr); } .picker-item .thumb { width:80px; } .picker-item > .pill { grid-column:2; justify-self:start; } }
+  </style>
+</head>
+<body>
+  <div class="demo">INTERACTIVE CONCEPT ONLY · SAMPLE MEDIA AND BRANCHES · NO FILES, R2 OR PRESENTER DATA ARE ACCESSED</div>
+  <header class="topbar"><div class="header-inner">
+    <div class="brand"><img src="../public/assets/logo.png" alt=""><div><strong>Bethel Admin</strong><small>PRAYER HOUSE</small></div></div>
+    <div class="grow"></div>
+    <nav class="topnav" aria-label="Example admin navigation"><span>Home</span><span>Posts</span><span>Calendar</span><span>Branches</span><a href="songs-library-website.html" target="_blank" rel="noopener">Songs ↗</a><span class="active">Presenter media</span><a href="presenter-sync-website.html" target="_blank" rel="noopener">Sync ↗</a></nav>
+    <span class="pill">OWNER · All churches</span><button class="button icon-button" id="theme" aria-label="Toggle dark mode">◐</button>
+  </div></header>
+  <main class="shell">
+    <div class="heading"><div><p class="eyebrow">ADMIN / PRESENTER MEDIA</p><h1>Media &amp; branches</h1><p class="muted">One shared pool · separate branch access and shortcut assignments.</p></div><button class="button primary" id="upload">Simulate upload</button></div>
+    <div class="layout">
+      <nav class="card nav-card" aria-label="Media tools">
+        <button type="button" data-page="pool" aria-current="page">Shared media pool</button>
+        <button type="button" data-page="assignments">Branch assignments</button>
+        <button type="button" data-page="preview">Presenter preview</button>
+      </nav>
+      <div>
+        <section class="card panel" data-view="pool">
+          <p class="eyebrow">ONE WEBSITE COPY</p><h2>Shared media pool</h2><p class="muted panel-intro">Upload once, then choose which branches can receive it. Sharing an item does not assign a shortcut. Artwork shown is illustrative.</p>
+          <div class="panel-stack">
+            <label class="field-label">Search pool<input class="field" id="search" type="search" placeholder="Search sample media"></label>
+            <div class="pool-list" id="pool-list"></div>
+            <div class="notice"><strong>Website removal is not Presenter deletion.</strong> Downloaded copies stay on each computer until a user removes them locally. The website keeps current media only; there is no separate website media backup.</div>
+          </div>
+        </section>
+        <section class="card panel" data-view="assignments" hidden>
+          <p class="eyebrow">PER BRANCH</p><h2>Shortcut assignments</h2><p class="muted panel-intro">Visually choose one media item per shortcut. Multiple branches may use the same pool item.</p>
+          <div class="panel-stack">
+            <div class="branch-controls"><label class="field-label">Branch<select class="field" id="branch"></select></label><button class="button primary" id="save-assignments" type="button">Save example assignments</button></div>
+            <div class="notice"><strong>Assigning shares the item with this branch.</strong> The website assignment is offered during a future Presenter sync; it does not immediately change a computer or its live output.</div>
+            <div id="slot-list"></div>
+            <p class="muted" style="font-size:11px">Monthly and yearly promises use manually uploaded images or videos; they are not generated from website verses.</p>
+          </div>
+        </section>
+        <section class="card panel" data-view="preview" hidden>
+          <p class="eyebrow">EXAMPLE ONLY · NO DEVICE CONNECTED</p><h2>Presenter sync preview</h2><p class="muted panel-intro">The real comparison happens on a particular Presenter computer. Try a fictional comparison for one branch.</p>
+          <div class="panel-stack">
+            <label class="field-label">Example branch<select class="field" id="preview-branch"></select></label>
+            <div class="notice"><strong>Example assumes Media and Intro are both selected.</strong> In the full sync flow you can select Media only. This example does not apply website changes to a computer.</div>
+            <div><button class="button primary" id="preview-open" type="button">Open example comparison</button></div>
+            <div class="notice alert"><strong>50-item limit:</strong> website-downloaded and locally added media share the same 50 slots; bundled defaults do not count. New versions use another slot. A full computer must free space locally before downloading.</div>
+          </div>
+        </section>
+      </div>
+      <aside class="card aside"><div class="side">
+        <div><p class="eyebrow">EXAMPLE WEBSITE</p><h2>At a glance</h2></div>
+        <div class="fact"><span>Pool items</span><strong id="pool-count"></strong></div>
+        <div class="fact"><span>Sample branches</span><strong>3</strong></div>
+        <div class="fact"><span>Storage</span><strong>Private R2 · proposed</strong></div>
+        <div class="notice"><strong>Website ≠ computer.</strong> A branch key may be shared by multiple computers. This page cannot report what a particular computer actually downloaded.</div>
+        <p class="muted">All names, versions and capacities are fictional and exist only in this tab.</p>
+      </div></aside>
+    </div>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="share-dialog" aria-labelledby="share-title"><div class="dialog-head"><div><p class="eyebrow">SELECTIVE BRANCH ACCESS</p><h2 id="share-title">Share media</h2></div><button class="button icon-button" data-close="share-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <div id="share-asset" class="share-asset"></div><p class="muted" id="share-description"></p><div id="share-choices" class="stack"></div><div class="notice">Sharing makes an item eligible to download; it does not assign a shortcut. Assigned media must remain shared with that branch.</div>
+    <p class="muted" id="share-error" role="alert" hidden></p><div class="dialog-actions"><button class="button" data-close="share-dialog">Cancel</button><button class="button primary" id="share-save">Save example access</button></div>
+  </div></dialog>
+  <dialog id="picker-dialog" aria-labelledby="picker-title"><div class="dialog-head"><div><p class="eyebrow">VISUAL MEDIA PICKER</p><h2 id="picker-title">Choose media</h2></div><button class="button icon-button" data-close="picker-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <p class="muted" id="picker-description"></p><label class="field-label">Search media<input class="field" id="picker-search" type="search" placeholder="Search by name"></label>
+    <div id="picker-list" class="picker-list"></div><div class="notice">Choosing an unshared item will share it with this branch when you save the assignments.</div>
+    <div class="dialog-actions"><button class="button" data-close="picker-dialog">Cancel</button></div>
+  </div></dialog>
+  <dialog id="art-dialog" aria-labelledby="art-title"><div class="dialog-head"><div><p class="eyebrow">ILLUSTRATIVE PREVIEW</p><h2 id="art-title">Media preview</h2></div><button class="button icon-button" data-close="art-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <div id="art-preview" class="preview-art"></div><p class="muted" id="art-description"></p><div class="notice">Sample artwork only. No actual image or video is opened, uploaded, or played.</div>
+    <div class="dialog-actions"><button class="button" data-close="art-dialog">Close</button></div>
+  </div></dialog>
+  <dialog id="remove-dialog" aria-labelledby="remove-title"><div class="dialog-head"><div><p class="eyebrow">WEBSITE POOL · EXAMPLE</p><h2 id="remove-title">Remove website media?</h2></div><button class="button icon-button" data-close="remove-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <p class="muted" id="remove-description"></p><div class="notice alert" id="remove-mappings"></div><label class="check-row" id="remove-ack-row" hidden><input type="checkbox" id="remove-ack"><span>I understand the listed <strong>website assignments</strong> will be cleared.</span></label>
+    <div class="notice"><strong>Presenter copies remain.</strong> This example does not delete local files or silently remove a local shortcut. Presenter asks whether to keep or clear a previously synced shortcut.</div>
+    <div class="dialog-actions"><button class="button" data-close="remove-dialog">Cancel</button><button class="button danger" id="remove-confirm">Remove example from website</button></div>
+  </div></dialog>
+  <dialog id="preview-dialog" aria-labelledby="preview-title"><div class="dialog-head"><div><p class="eyebrow">PRESENTER WALKTHROUGH · FICTIONAL</p><h2 id="preview-title">Review media changes</h2></div><button class="button icon-button" data-close="preview-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <div class="notice"><strong id="preview-branch-name"></strong><br><span id="preview-capacity"></span></div>
+    <div class="notice alert" id="preview-full" hidden></div>
+    <div class="compare"><div><strong>Website Intro</strong><p class="muted" id="website-intro"></p></div><div><strong>Example local Intro</strong><p class="muted" id="local-intro"></p></div></div>
+    <div id="preview-conflict" class="stack" hidden><p id="conflict-heading"></p><label class="radio-row"><input type="radio" name="intro-choice" value="local"><span>Keep the local Intro assignment.</span></label><label class="radio-row"><input type="radio" name="intro-choice" value="website"><span id="website-choice-label"></span></label></div>
+    <div class="notice" id="preview-assignment-note"></div>
+    <div class="notice">New media versions use additional space; existing local copies are not removed. Only the example Intro conflict is shown here.</div>
+    <div class="dialog-actions"><button class="button" data-close="preview-dialog">Cancel</button><button class="button primary" id="preview-apply">Simulate selected update</button></div>
+  </div></dialog>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const branches = [{id:'central',name:'Central branch'},{id:'north',name:'North branch'},{id:'south',name:'South branch'}];
+    const slots = ['Intro','Prayer','Announcement','Communion','Monthly promise','Yearly promise','Special notice','Outro'];
+    let media = [
+      {id:'m1',name:'Opening service.mp4',type:'VIDEO',art:'opening',label:'Opening',version:2,shared:['central','north']},
+      {id:'m2',name:'Welcome slide.png',type:'IMAGE',art:'welcome',label:'Welcome',version:1,shared:['central']},
+      {id:'m3',name:'Monthly promise.png',type:'IMAGE',art:'promise',label:'Promise',version:1,shared:['north']},
+      {id:'m4',name:'Evening loop.mp4',type:'VIDEO',art:'evening',label:'Evening',version:1,shared:[]}
+    ];
+    let assignments = {central:{Intro:'m1',Announcement:'m2'},north:{Intro:'m1','Monthly promise':'m3'},south:{}};
+    let simulated = {
+      central:{count:48,versions:['m1:1','m2:1'],intro:'Local custom intro',introId:null,localOverride:true,lastWebsiteIntroId:'m1'},
+      north:{count:49,versions:['m1:2','m3:1'],intro:'Opening service.mp4 · v2',introId:'m1',localOverride:false,lastWebsiteIntroId:'m1'},
+      south:{count:50,versions:[],intro:'Bundled default',introId:null,localOverride:false,lastWebsiteIntroId:null}
+    };
+    let serial = 4, editingMedia = null, removingMedia = null, editingSlot = null, assignmentDraft = null, draftBranch = 'central';
+    function notify(text) {
+      $('toast').textContent = text; $('toast').hidden = false;
+      clearTimeout(notify.timer); notify.timer = setTimeout(() => { $('toast').hidden = true; },4000);
+    }
+    function page(name) {
+      if (name === 'assignments' && !document.querySelector('[data-view="assignments"]').hidden) return;
+      if (!document.querySelector('[data-view="assignments"]').hidden && name !== 'assignments' && draftDirty() && !window.confirm('Discard unsaved example assignments?')) return;
+      document.querySelectorAll('[data-view]').forEach(section => { section.hidden = section.dataset.view !== name; });
+      document.querySelectorAll('[data-page]').forEach(button => {
+        if (button.dataset.page === name) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+      });
+      if (name === 'assignments') loadAssignmentDraft();
+      render();
+    }
+    function branchName(id) { return branches.find(branch => branch.id === id)?.name || id; }
+    function item(id) { return media.find(asset => asset.id === id); }
+    function thumb(asset) {
+      if (!asset) return '<div class="thumb empty" aria-hidden="true"><span>Unassigned</span></div>';
+      return `<div class="thumb ${esc(asset.art || '')}" aria-hidden="true"><span>${esc(asset.label || 'Example')}</span>${asset.type === 'VIDEO' ? '<span class="play-mark">▶</span>' : ''}</div>`;
+    }
+    function references(id) {
+      return branches.flatMap(branch => slots.filter(slot => assignments[branch.id][slot] === id).map(slot => `${branch.name} · ${slot}`));
+    }
+    function renderPool() {
+      const q = $('search').value.trim().toLocaleLowerCase();
+      const visible = media.filter(asset => asset.name.toLocaleLowerCase().includes(q));
+      $('pool-list').innerHTML = visible.length ? visible.map(asset => {
+        const shared = asset.shared.length ? asset.shared.map(id => `<span class="pill">${esc(branchName(id))}</span>`).join('') : '<span class="pill">Not shared</span>';
+        const used = references(asset.id);
+        return `<div class="pool-item">${thumb(asset)}<div><strong>${esc(asset.name)}</strong><p class="muted">${esc(asset.type)} · Website v${asset.version}<br>${used.length ? `Assigned: ${esc(used.join(', '))}` : 'No shortcut assignments'}</p><div class="branch-chips" aria-label="Branch access">${shared}</div></div><div class="pool-actions"><button class="button" type="button" data-art="${esc(asset.id)}">Preview</button><button class="button" type="button" data-share="${esc(asset.id)}">Branch access</button><button class="button" type="button" data-update="${esc(asset.id)}">Simulate update</button><button class="button danger" type="button" data-remove="${esc(asset.id)}">Remove</button></div></div>`;
+      }).join('') : '<p class="muted" style="padding:18px;font-size:12px">No matching example media.</p>';
+    }
+    function loadAssignmentDraft() { draftBranch = $('branch').value; assignmentDraft = {...assignments[draftBranch]}; }
+    function draftDirty() {
+      return !!assignmentDraft && slots.some(slot => (assignmentDraft[slot] || '') !== (assignments[draftBranch][slot] || ''));
+    }
+    function renderSlots() {
+      const branchId = $('branch').value;
+      if (!assignmentDraft) loadAssignmentDraft();
+      $('slot-list').innerHTML = slots.map(slot => {
+        const current = assignmentDraft[slot] || '';
+        const asset = item(current);
+        const detail = asset ? `${asset.type} · Website v${asset.version}${asset.shared.includes(branchId) ? ' · Shared' : ' · Will share on save'}` : 'Not assigned on website';
+        return `<div class="slot"><div class="slot-label"><strong>${esc(slot)}</strong><small>Website shortcut</small></div>${thumb(asset)}<div class="slot-media"><strong>${asset ? esc(asset.name) : 'No media selected'}</strong><small>${esc(detail)}</small></div><div class="slot-actions"><button class="button" type="button" data-choose="${esc(slot)}" aria-label="${asset ? 'Change' : 'Choose'} media for ${esc(slot)}">${asset ? 'Change' : 'Choose media'}</button>${asset ? `<button class="button" type="button" data-clear="${esc(slot)}" aria-label="Unassign media from ${esc(slot)}">Unassign</button>` : ''}</div></div>`;
+      }).join('');
+    }
+    function renderPicker() {
+      const branchId = $('branch').value, q = $('picker-search').value.trim().toLocaleLowerCase();
+      const visible = media.filter(asset => asset.name.toLocaleLowerCase().includes(q));
+      $('picker-list').innerHTML = visible.length ? visible.map(asset => `<button class="picker-item" type="button" data-pick="${esc(asset.id)}">${thumb(asset)}<span><strong>${esc(asset.name)}</strong><small>${esc(asset.type)} · Website v${asset.version}</small></span><span class="pill ${asset.shared.includes(branchId) ? 'good' : 'warn'}">${asset.shared.includes(branchId) ? 'Already shared' : 'Will share on save'}</span></button>`).join('') : '<p class="muted">No matching example media.</p>';
+    }
+    function render() { $('pool-count').textContent = media.length; renderPool(); renderSlots(); }
+    function previewState() {
+      const branchId = $('preview-branch').value, local = simulated[branchId];
+      const available = media.filter(asset => asset.shared.includes(branchId));
+      const downloads = available.filter(asset => !local.versions.includes(`${asset.id}:${asset.version}`));
+      const intro = item(assignments[branchId].Intro);
+      const localDifference = !!intro && local.localOverride && intro.id !== local.introId;
+      const signature = intro ? `${intro.id}:${intro.version}` : null;
+      const removal = !intro && !!local.lastWebsiteIntroId;
+      const reviewSignature = removal ? 'removed' : signature;
+      const conflict = (localDifference || removal) && local.reviewedWebsiteIntro !== reviewSignature;
+      return {branchId,local,downloads,intro,conflict,localDifference,removal,signature:reviewSignature};
+    }
+    function renderPreview() {
+      const state = previewState(), room = 50 - state.local.count, enough = state.downloads.length <= room;
+      $('preview-branch-name').textContent = `${branchName(state.branchId)} · sample computer`;
+      $('preview-capacity').textContent = `${state.local.count} of 50 media slots used · ${state.downloads.length} new or updated ${state.downloads.length === 1 ? 'version' : 'versions'} available · ${room} free`;
+      $('preview-full').hidden = enough;
+      $('preview-full').textContent = enough ? '' : `Not enough space: ${state.downloads.length} versions need ${state.downloads.length} slots, but only ${room} ${room === 1 ? 'is' : 'are'} free. Nothing is downloaded; remove media on the Presenter computer and check again.`;
+      $('website-intro').textContent = state.intro ? `${state.intro.name} · v${state.intro.version}` : 'Not assigned on website';
+      $('local-intro').textContent = state.local.intro;
+      $('preview-conflict').hidden = !state.conflict;
+      document.querySelectorAll('input[name="intro-choice"]').forEach(input => { input.checked = false; });
+      $('conflict-heading').textContent = state.removal ? 'The website Intro was removed. Choose what to do on this computer:' : 'A local assignment differs. Choose which Intro assignment to keep:';
+      $('website-choice-label').textContent = state.removal ? 'Clear the local Intro shortcut; keep the local media file.' : 'Use the website Intro assignment after the example download.';
+      $('preview-assignment-note').textContent = state.removal
+        ? (state.conflict ? 'Review the removal on this Presenter. The local media file is not deleted.' : 'The local assignment was previously kept when the website assignment was removed.')
+        : !state.intro ? 'No website Intro is assigned and no previous website assignment is recorded. The local shortcut remains unchanged.'
+        : state.conflict ? 'The website cannot know this local preference until Presenter compares it during sync.'
+        : state.localDifference ? 'The local assignment was previously kept for this website version; it remains unchanged.'
+        : 'No local Intro conflict in this example. The selected website assignment can be applied after confirmation.';
+      $('preview-apply').disabled = !enough || state.conflict;
+    }
+    document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => page(button.dataset.page)));
+    $('search').addEventListener('input', renderPool);
+    $('pool-list').addEventListener('click', event => {
+      const share = event.target.closest('[data-share]'), update = event.target.closest('[data-update]'), remove = event.target.closest('[data-remove]'), art = event.target.closest('[data-art]');
+      if (art) {
+        const asset = item(art.dataset.art); if (!asset) return;
+        $('art-title').textContent = asset.name; $('art-preview').innerHTML = thumb(asset);
+        $('art-description').textContent = `${asset.type} · Website v${asset.version}`;
+        $('art-dialog').showModal();
+      }
+      if (share) {
+        editingMedia = share.dataset.share; const asset = item(editingMedia); if (!asset) return;
+        $('share-title').textContent = `Branch access · ${asset.name}`;
+        $('share-asset').innerHTML = `${thumb(asset)}<div><strong>${esc(asset.name)}</strong><p class="muted">${esc(asset.type)} · Website v${asset.version}</p></div>`;
+        $('share-description').textContent = 'Only selected branches can receive this example item.';
+        $('share-choices').innerHTML = branches.map(branch => {
+          const used = slots.filter(slot => assignments[branch.id][slot] === asset.id);
+          return `<label class="check-row"><input type="checkbox" data-branch="${esc(branch.id)}" ${asset.shared.includes(branch.id) ? 'checked' : ''}><span>${esc(branch.name)}${used.length ? ` · assigned to ${esc(used.join(', '))}` : ''}</span></label>`;
+        }).join('');
+        $('share-error').hidden = true; $('share-dialog').showModal();
+      }
+      if (update) {
+        const asset = item(update.dataset.update); if (!asset) return;
+        asset.version += 1; render();
+        notify('Example website version updated. Existing Presenter copies remain untouched.');
+      }
+      if (remove) {
+        removingMedia = remove.dataset.remove; const asset = item(removingMedia); if (!asset) return;
+        const used = references(asset.id);
+        $('remove-description').textContent = `Remove ${asset.name} from the example website pool?`;
+        $('remove-mappings').textContent = used.length ? `These website assignments will be cleared: ${used.join('; ')}.` : 'No website shortcut assignments currently use this item.';
+        $('remove-ack-row').hidden = !used.length; $('remove-ack').checked = false;
+        $('remove-confirm').disabled = used.length > 0;
+        $('remove-dialog').showModal();
+      }
+    });
+    $('share-save').addEventListener('click', () => {
+      const asset = item(editingMedia); if (!asset) return;
+      const chosen = [...document.querySelectorAll('#share-choices input:checked')].map(input => input.dataset.branch);
+      const blocked = branches.filter(branch => !chosen.includes(branch.id) && slots.some(slot => assignments[branch.id][slot] === asset.id));
+      if (blocked.length) {
+        $('share-error').textContent = `First remove or replace this item's website shortcut assignment for: ${blocked.map(branch => branch.name).join(', ')}.`;
+        $('share-error').hidden = false; return;
+      }
+      asset.shared = chosen; $('share-dialog').close(); render(); notify('Example branch access saved. Presenter copies were not changed.');
+    });
+    $('remove-ack').addEventListener('change', () => { $('remove-confirm').disabled = !$('remove-ack').checked; });
+    $('remove-confirm').addEventListener('click', () => {
+      const asset = item(removingMedia); if (!asset) return;
+      if (references(asset.id).length && !$('remove-ack').checked) return;
+      branches.forEach(branch => slots.forEach(slot => { if (assignments[branch.id][slot] === asset.id) delete assignments[branch.id][slot]; }));
+      media = media.filter(entry => entry.id !== asset.id);
+      assignmentDraft = null; $('remove-dialog').close(); render(); notify('Example removed from website only; local copies remain.');
+    });
+    $('branch').addEventListener('change', () => {
+      if (draftDirty() && !window.confirm('Discard unsaved example assignments?')) { $('branch').value = draftBranch; return; }
+      loadAssignmentDraft(); renderSlots();
+    });
+    $('slot-list').addEventListener('click', event => {
+      const choose = event.target.closest('[data-choose]'), clear = event.target.closest('[data-clear]');
+      if (choose) {
+        editingSlot = choose.dataset.choose; $('picker-title').textContent = `Choose media · ${editingSlot}`;
+        $('picker-description').textContent = `${branchName($('branch').value)} · Select an item for this website shortcut. Save assignments to apply.`;
+        $('picker-search').value = ''; renderPicker(); $('picker-dialog').showModal();
+      }
+      if (clear) { assignmentDraft[clear.dataset.clear] = ''; renderSlots(); }
+    });
+    $('picker-search').addEventListener('input', renderPicker);
+    $('picker-list').addEventListener('click', event => {
+      const pick = event.target.closest('[data-pick]');
+      if (!pick || !item(pick.dataset.pick)) return;
+      assignmentDraft[editingSlot] = pick.dataset.pick; $('picker-dialog').close(); renderSlots();
+    });
+    $('save-assignments').addEventListener('click', () => {
+      const branchId = $('branch').value;
+      assignments[branchId] = Object.fromEntries(Object.entries(assignmentDraft).filter(([,id]) => id && item(id)));
+      Object.values(assignments[branchId]).forEach(id => { const asset = item(id); if (asset && !asset.shared.includes(branchId)) asset.shared.push(branchId); });
+      loadAssignmentDraft(); render(); notify('Example website assignments saved; assigned items are shared with this branch.');
+    });
+    $('upload').addEventListener('click', () => {
+      media.push({id:`m${++serial}`,name:`Example upload ${serial}.png`,type:'IMAGE',art:'welcome',label:'Example',version:1,shared:[]});
+      render(); notify('Example added to the pool. No file was uploaded.');
+    });
+    $('preview-open').addEventListener('click', () => { renderPreview(); $('preview-dialog').showModal(); });
+    document.querySelectorAll('input[name="intro-choice"]').forEach(input => input.addEventListener('change', () => {
+      const state = previewState(); $('preview-apply').disabled = state.downloads.length > 50 - state.local.count;
+    }));
+    $('preview-apply').addEventListener('click', () => {
+      const state = previewState(), choice = document.querySelector('input[name="intro-choice"]:checked')?.value;
+      if (state.downloads.length > 50 - state.local.count || (state.conflict && !choice)) { notify('Resolve the example conflict and capacity before proceeding.'); return; }
+      state.downloads.forEach(asset => state.local.versions.push(`${asset.id}:${asset.version}`));
+      state.local.count += state.downloads.length;
+      if (state.intro && (!state.localDifference || choice === 'website')) {
+        state.local.intro = `${state.intro.name} · v${state.intro.version}`;
+        state.local.introId = state.intro.id; state.local.localOverride = false; state.local.lastWebsiteIntroId = state.intro.id; state.local.reviewedWebsiteIntro = null;
+      } else if (state.removal && choice === 'website') {
+        state.local.intro = 'No Intro assigned'; state.local.introId = null; state.local.localOverride = false; state.local.lastWebsiteIntroId = null; state.local.reviewedWebsiteIntro = null;
+      } else if (state.conflict && choice === 'local') {
+        state.local.reviewedWebsiteIntro = state.signature; state.local.localOverride = true;
+        if (state.intro) state.local.lastWebsiteIntroId = state.intro.id;
+      }
+      $('preview-dialog').close(); notify(`Example only: ${state.downloads.length} media versions applied; existing local copies remain.`);
+    });
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => $(button.dataset.close).close()));
+    $('theme').addEventListener('click', () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; });
+    const branchOptions = branches.map(branch => `<option value="${esc(branch.id)}">${esc(branch.name)}</option>`).join('');
+    $('branch').innerHTML = branchOptions; $('preview-branch').innerHTML = branchOptions;
+    loadAssignmentDraft(); render();
+  </script>
+</body>
+</html>

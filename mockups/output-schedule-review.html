@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Presenter · Output and schedule review</title>
+  <style>
+    @font-face { font-family: Inter; src: url('../src/assets/Inter-Variable.ttf'); }
+    @font-face { font-family: Tamil; src: url('../src/assets/NotoSansTamil-Variable.ttf'); }
+    @font-face { font-family: Baloo; src: url('../src/assets/BalooThambi2-Variable.ttf'); }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #302629; background: #f7f4ee; font: 14px/1.45 Inter, Tamil, sans-serif; }
+    header { padding: 18px max(20px, calc((100% - 1320px) / 2)); background: #fff; border-bottom: 1px solid #e8ded3; }
+    h1 { margin: 0; color: #701b22; font-size: 23px; }
+    h2 { margin: 0; color: #701b22; font-size: 17px; }
+    p { margin: 7px 0; }
+    main { max-width: 1360px; margin: auto; padding: 20px; }
+    .notice { margin-bottom: 16px; padding: 10px 12px; color: #76521b; background: #fcf1d8; border-radius: 9px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
+    .card { padding: 16px; border: 1px solid #e8ded3; border-radius: 13px; background: #fff; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .muted, small { color: #70676a; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    button, select, input { font: inherit; }
+    button { min-height: 36px; padding: 7px 11px; border: 1px solid #ddcfc4; border-radius: 8px; background: #fff; color: #701b22; font-weight: 700; cursor: pointer; }
+    button[aria-pressed="true"], .primary { color: white; border-color: #861f27; background: #861f27; }
+    button:disabled { opacity: .45; cursor: default; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #286f9e; outline-offset: 2px; }
+    .previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .preview-label { margin: 0 0 5px; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #655b5d; }
+    .screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #d8cfc4; border-radius: 8px; container-type: inline-size; }
+    .projector { background: radial-gradient(ellipse at 60% 12%, #344d73, #0b1528 70%); }
+    .obs { background: conic-gradient(#ddd 25%, #f8f8f8 0 50%, #ddd 0 75%, #f8f8f8 0) 0 0 / 20px 20px; }
+    .obs img { position: absolute; width: 100%; height: 100%; inset: 0; }
+    .content { position: absolute; color: white; text-shadow: 0 1px 3px #000; font-family: Tamil, Inter, sans-serif; white-space: pre-line; overflow-wrap: anywhere; }
+    .projector .content { left: 8%; top: 20%; width: 84%; font-size: 3.2cqw; font-weight: 600; }
+    .obs .content { left: 60%; top: 20%; width: 32%; font-size: 2cqw; font-weight: 600; }
+    .verse-reference { display: block; font-size: .73em; font-weight: 800; }
+    .verse-text { display: block; }
+    .song-screen .verse-reference { display: none; }
+    .settings { display: grid; gap: 12px; margin-top: 12px; }
+    label { display: grid; gap: 5px; font-size: 12px; font-weight: 700; }
+    select, input { width: 100%; min-height: 37px; padding: 6px 8px; border: 1px solid #d8c9bf; border-radius: 7px; color: #302629; background: white; }
+    input[type="range"] { padding: 0; }
+    .schedule { margin-top: 16px; }
+    .icons { display: flex; align-items: center; gap: 5px; }
+    .icon { width: 36px; min-height: 36px; padding: 7px; display: inline-grid; place-items: center; }
+    .icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .schedule-list { margin: 12px 0; padding: 0; list-style: none; }
+    .schedule-list li { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid #f1eae3; }
+    .schedule-list li span { flex: 1; }
+    .schedule-list button { min-height: 30px; padding: 3px 8px; }
+    .status { min-height: 1.4em; color: #6e605f; font-size: 12px; }
+    dialog { width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid #e3d6c9; border-radius: 12px; color: #302629; }
+    dialog::backdrop { background: #1b1015aa; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } }
+    @media (max-width: 570px) { .previews { grid-template-columns: 1fr; } main { padding: 12px; } }
+  </style>
+</head>
+<body>
+  <header><h1>Output details &amp; saved schedules</h1><p class="muted">A visual discussion mock for Bethel Presenter</p></header>
+  <main>
+    <div class="notice"><strong>Mock only:</strong> fictional content; nothing is projected or saved. Changes reset on reload. These are design options, not VerseVIEW parity.</div>
+    <div class="layout">
+      <section class="card">
+        <div class="heading"><div><h2>Compare Bible and song output</h2><p class="muted">Reference placement is an option to discuss, not a change to your current output.</p></div></div>
+        <div class="controls" aria-label="Sample content">
+          <button type="button" id="bible" aria-pressed="true">Bible sample</button>
+          <button type="button" id="song" aria-pressed="false">Song sample</button>
+        </div>
+        <div class="previews">
+          <div><p class="preview-label">PROJECTOR · SAMPLE</p><div class="screen projector"><div class="content" id="projector-content"><span class="verse-reference"></span><span class="verse-text"></span></div></div></div>
+          <div><p class="preview-label">OBS B2 · SAMPLE</p><div class="screen obs"><img src="verseview-reference-images/b2.png" alt=""><div class="content" id="obs-content"><span class="verse-reference"></span><span class="verse-text"></span></div></div></div>
+        </div>
+        <p class="muted">The screen previews use fictional text and approximate sizing. OBS sources and Projector Mirror are different outputs.</p>
+        <div class="settings">
+          <label>Change sample settings for
+            <select id="target"><option value="obs">OBS B2</option><option value="projector">Projector</option></select>
+          </label>
+          <label>Text alignment
+            <select id="alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>
+          </label>
+          <label>Bible reference position
+            <select id="position"><option value="above">Above verse</option><option value="below">Below verse</option><option value="hidden">Hidden</option></select>
+          </label>
+          <label>Gap between reference and verse · <span id="gap-value"></span>
+            <input id="gap" type="range" min="0" max="3" step="0.1">
+          </label>
+          <label>Sample font
+            <select id="font"><option value="tamil">Noto Sans Tamil</option><option value="baloo">Baloo Thambi 2</option><option value="inter">Inter with Tamil fallback</option></select>
+          </label>
+        </div>
+      </section>
+      <aside class="card schedule">
+        <div class="heading">
+          <div><small>SERVICE ORDER</small><h2>Schedule</h2></div>
+          <div class="icons">
+            <button type="button" class="icon" id="save-open" title="Save schedule" aria-label="Save schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l3 3v15H4zM7 3v6h9V3M7 21v-8h10v8"/></svg></button>
+            <button type="button" class="icon" id="load-open" title="Open saved schedule" aria-label="Open saved schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 2h9v12zM3 19l3-9h16l-3 9z"/></svg></button>
+          </div>
+        </div>
+        <p class="muted">Small icons with tooltips and accessible names. Examples are not real songs.</p>
+        <ol class="schedule-list" id="schedule-list"></ol>
+        <p id="schedule-status" class="status" role="status"></p>
+        <p class="muted">Proposed: saving stores the order on this PC. Opening previews the list before replacing the current schedule; Live stays unchanged.</p>
+      </aside>
+    </div>
+  </main>
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <h2 id="save-title">Save schedule</h2><p class="muted">A name already used can be overwritten after confirmation.</p>
+    <label>Schedule name<input id="schedule-name" maxlength="80" value="Sunday morning"></label>
+    <p id="save-error" class="status" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="save-cancel">Cancel</button><button type="button" id="save-confirm" class="primary">Save</button></div>
+  </dialog>
+  <dialog id="load-dialog" aria-labelledby="load-title">
+    <h2 id="load-title">Open saved schedule</h2>
+    <p class="muted">Preview before replacing the current schedule. Live output would not change.</p>
+    <label>Saved schedule<select id="saved-names"></select></label>
+    <ol id="saved-preview"></ol>
+    <div class="dialog-actions"><button type="button" id="load-cancel">Cancel</button><button type="button" id="load-confirm" class="primary">Replace current schedule</button></div>
+  </dialog>
+  <script>
+    (() => {
+      const get = (id) => document.getElementById(id);
+      const fonts = { tamil: 'Tamil, Inter, sans-serif', baloo: 'Baloo, Tamil, sans-serif', inter: 'Inter, Tamil, sans-serif' };
+      const styles = {
+        projector: { alignment: 'center', position: 'below', gap: 0.6, font: 'tamil' },
+        obs: { alignment: 'left', position: 'above', gap: 1, font: 'tamil' },
+      };
+      let sample = 'bible';
+      let current = ['Opening song', 'Song of thanks', 'Closing song'];
+      const saved = new Map([['Sunday morning', ['Opening song', 'Song of thanks', 'Closing song']], ['Evening service', ['Song of thanks', 'Closing song']]]);
+
+      function render() {
+        for (const target of ['projector', 'obs']) {
+          const element = get(`${target}-content`);
+          const reference = element.querySelector('.verse-reference');
+          const text = element.querySelector('.verse-text');
+          const setting = styles[target];
+          element.parentElement.classList.toggle('song-screen', sample === 'song');
+          element.style.textAlign = setting.alignment;
+          element.style.fontFamily = fonts[setting.font];
+          reference.textContent = sample === 'bible' && setting.position !== 'hidden' ? 'Sample 1:1' : '';
+          reference.style.margin = setting.position === 'above' ? `0 0 ${setting.gap}em` : `${setting.gap}em 0 0`;
+          if (setting.position === 'above') element.prepend(reference); else element.append(reference);
+          text.textContent = sample === 'bible' ? 'A fictional verse appears here.\nA second line for comparison.' : 'உமக்கே புகழ்\nஉமக்கே நன்றி\nA fictional song line';
+        }
+        const setting = styles[get('target').value];
+        get('alignment').value = setting.alignment;
+        get('position').value = setting.position;
+        get('gap').value = setting.gap;
+        get('font').value = setting.font;
+        get('gap-value').textContent = `${setting.gap} em`;
+        for (const id of ['bible', 'song']) get(id).setAttribute('aria-pressed', String(sample === id));
+      }
+      get('bible').onclick = () => { sample = 'bible'; render(); };
+      get('song').onclick = () => { sample = 'song'; render(); };
+      get('target').onchange = render;
+      for (const id of ['alignment', 'position', 'gap', 'font']) get(id).oninput = () => {
+        styles[get('target').value][id] = id === 'gap' ? Number(get(id).value) : get(id).value;
+        render();
+      };
+
+      function renderSchedule() {
+        const list = get('schedule-list');
+        list.replaceChildren();
+        current.forEach((name, index) => {
+          const row = document.createElement('li');
+          const label = document.createElement('span');
+          label.textContent = `${String(index + 1).padStart(2, '0')}  ${name}`;
+          row.append(label);
+          for (const [symbol, delta, description] of [['↑', -1, 'up'], ['↓', 1, 'down']]) {
+            const button = document.createElement('button');
+            button.type = 'button'; button.textContent = symbol;
+            button.setAttribute('aria-label', `Move ${name} ${description}`);
+            button.disabled = index + delta < 0 || index + delta >= current.length;
+            button.onclick = () => {
+              [current[index], current[index + delta]] = [current[index + delta], current[index]];
+              get('schedule-status').textContent = 'Current order changed; save it to keep this version.';
+              renderSchedule();
+            };
+            row.append(button);
+          }
+          list.append(row);
+        });
+      }
+      function renderSaved() {
+        get('saved-names').replaceChildren(...Array.from(saved.keys(), (name) => {
+          const option = document.createElement('option'); option.value = name; option.textContent = name; return option;
+        }));
+        renderSavedPreview();
+      }
+      function renderSavedPreview() {
+        const items = saved.get(get('saved-names').value) || [];
+        get('saved-preview').replaceChildren(...items.map((name) => { const li = document.createElement('li'); li.textContent = name; return li; }));
+      }
+      get('save-open').onclick = () => { get('save-error').textContent = ''; get('save-dialog').showModal(); };
+      get('save-cancel').onclick = () => get('save-dialog').close();
+      get('save-confirm').onclick = () => {
+        const name = get('schedule-name').value.trim();
+        if (!name) { get('save-error').textContent = 'Enter a schedule name.'; return; }
+        if (saved.has(name) && !window.confirm(`Overwrite the saved schedule “${name}”?`)) return;
+        saved.set(name, current.slice()); get('save-dialog').close();
+        get('schedule-status').textContent = `Mock saved: ${name}. Nothing was written to disk.`;
+      };
+      get('load-open').onclick = () => { renderSaved(); get('load-dialog').showModal(); };
+      get('saved-names').onchange = renderSavedPreview;
+      get('load-cancel').onclick = () => get('load-dialog').close();
+      get('load-confirm').onclick = () => {
+        const name = get('saved-names').value;
+        if (!window.confirm(`Replace the current schedule with “${name}”?`)) return;
+        current = saved.get(name).slice(); get('load-dialog').close();
+        get('schedule-status').textContent = `Mock opened: ${name}. Live output is unchanged.`;
+        renderSchedule();
+      };
+      render();
+      renderSchedule();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["../../src", "../../shared", "./mock.tsx", "./presenter.ts", "./song-mock-focus.ts", "./song-mock-keyboard.ts", "./vite.config.mts"]
+}

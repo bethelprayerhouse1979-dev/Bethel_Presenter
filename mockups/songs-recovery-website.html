@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Admin · Song import and recovery concept</title>
+  <link rel="stylesheet" href="song-concepts.css">
+  <style>
+    [hidden] { display:none !important; }
+    .header-inner { width:min(1250px,100%); margin:auto; display:flex; align-items:center; gap:20px; }
+    .topnav { display:flex; gap:4px; overflow:auto; }
+    .topnav span,.topnav a { padding:9px 10px; white-space:nowrap; color:var(--muted); font-size:12px; font-weight:650; text-decoration:none; }
+    .topnav .active { border-radius:8px; background:var(--selected); color:var(--heading); }
+    .shell { max-width:1250px; margin:auto; padding:24px 24px 45px; }
+    .heading { display:flex; align-items:end; justify-content:space-between; gap:16px; margin-bottom:18px; }
+    .heading p { font-size:12px; margin-top:5px; }
+    .layout { display:grid; grid-template-columns:190px minmax(0,1fr) 260px; gap:14px; align-items:start; }
+    .nav-card { padding:8px; display:grid; gap:3px; }
+    .nav-card button { width:100%; min-height:40px; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:var(--muted); text-align:left; font-size:12px; font-weight:650; }
+    .nav-card button[aria-current="page"] { color:var(--heading); background:var(--selected); }
+    .panel { padding:20px; min-height:440px; }
+    .panel h2 { font-size:23px; }
+    .panel-intro { margin:5px 0 17px; font-size:12px; line-height:1.55; }
+    .stack { gap:13px; }
+    .choice-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .choice { padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--ink); text-align:left; }
+    .choice[aria-pressed="true"] { border-color:#a53a38; background:var(--selected); }
+    .choice strong { display:block; font-size:12px; margin-bottom:6px; }
+    .choice small { font-size:11px; }
+    .section-box { border:1px solid var(--border); border-radius:10px; padding:14px; }
+    .section-box h3 { margin-bottom:7px; }
+    .section-box p,.section-box li { font-size:11px; line-height:1.6; }
+    .section-box ul { margin:8px 0 0; padding-left:18px; }
+    .danger-zone { border:1px solid #dcb4b1; border-radius:10px; padding:15px; }
+    .danger-zone h3 { color:var(--accent); margin-bottom:8px; }
+    .danger-zone p { font-size:11px; line-height:1.6; }
+    .alert { border-color:#e6d3a9; background:#fff9e9; color:#5f4b1f; }
+    html[data-theme="dark"] .alert { border-color:#806e42; background:#3a2e1d; color:#eed9a4; }
+    .alert strong { color:inherit; }
+    .facts { display:grid; gap:11px; padding:16px; }
+    .fact { display:flex; justify-content:space-between; align-items:start; gap:8px; font-size:11px; }
+    .fact strong { font-size:13px; color:var(--heading); white-space:nowrap; }
+    .facts p { font-size:11px; line-height:1.6; }
+    .comparison { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .compare { border:1px solid var(--border); background:var(--soft); border-radius:9px; padding:12px; }
+    .compare h3 { margin-bottom:7px; }
+    .compare p { font-size:11px; line-height:1.6; }
+    .dialog-body p { font-size:12px; line-height:1.6; }
+    .dialog-body ul { margin:0; padding-left:20px; font-size:11px; line-height:1.8; }
+    @media(max-width:1000px) { .layout { grid-template-columns:170px minmax(0,1fr); } .aside { grid-column:1 / -1; } .facts { grid-template-columns:repeat(3,1fr); } .facts > div:first-child,.facts > .notice { grid-column:1 / -1; } }
+    @media(max-width:650px) { .shell { padding:18px 12px 35px; } .header-inner { flex-wrap:wrap; } .topnav { width:100%; } .heading { flex-wrap:wrap; } .layout { grid-template-columns:1fr; } .nav-card { display:flex; overflow:auto; } .nav-card button { width:auto; flex:none; white-space:nowrap; } .aside { grid-column:auto; } .facts,.choice-grid,.comparison { grid-template-columns:1fr; } .facts > div:first-child,.facts > .notice { grid-column:auto; } }
+  </style>
+</head>
+<body>
+  <div class="demo">INTERACTIVE CONCEPT ONLY · FICTIONAL COUNTS · NO FILES, DATABASES OR WEBSITE DATA ARE ACCESSED</div>
+  <header class="topbar"><div class="header-inner">
+    <div class="brand"><img src="../public/assets/logo.png" alt=""><div><strong>Bethel Admin</strong><small>PRAYER HOUSE</small></div></div>
+    <div class="grow"></div>
+    <nav class="topnav" aria-label="Example admin navigation"><span>Home</span><span>Posts</span><span>Calendar</span><a href="songs-library-website.html" target="_blank" rel="noopener">Songs ↗</a><span class="active">Import &amp; recovery</span><a href="presenter-sync-website.html" target="_blank" rel="noopener">Presenter sync ↗</a></nav>
+    <span class="pill">OWNER · All churches</span><button class="button icon-button" id="theme" aria-label="Toggle dark mode">◐</button>
+  </div></header>
+  <main class="shell">
+    <div class="heading"><div><p class="eyebrow">ADMIN / SONGS / OWNER TOOLS</p><h1>Import &amp; recovery</h1><p class="muted">Bring songs in, protect the shared library and recover when needed.</p></div><span class="pill">WEBSITE SONG DATA ONLY</span></div>
+    <div class="layout">
+      <nav class="card nav-card" aria-label="Song maintenance tools">
+        <button type="button" data-page="import" aria-current="page">Import songs</button>
+        <button type="button" data-page="backup">Website backup</button>
+        <button type="button" data-page="reset">Reset song area</button>
+        <button type="button" data-page="restore">Restore backup</button>
+      </nav>
+      <div>
+        <section class="card panel" data-view="import">
+          <p class="eyebrow">ADD OR REVIEW CHANGES</p><h2>Import songs</h2><p class="muted panel-intro">Stage a source and review it before changing the website master. Missing songs are not deleted.</p>
+          <div class="stack">
+            <div class="choice-grid"><button class="choice" type="button" data-source="easyworship" aria-pressed="true"><strong>EasyWorship backup</strong><small>Convert source songs and review possible duplicates and conversion warnings.</small></button><button class="choice" type="button" data-source="presenter" aria-pressed="false"><strong>Presenter submission</strong><small>Review local songs or proposed corrections. Nothing is uploaded automatically.</small></button></div>
+            <div class="notice" id="source-description"></div>
+            <div class="notice">Temporary EasyWorship upload files are separate from website recovery backups and are intended for cleanup.</div>
+            <div><button class="button primary" type="button" id="stage">Simulate staging an example</button></div>
+            <div class="section-box" id="staged-example" hidden>
+              <p class="eyebrow">STAGED · EXAMPLE ONLY</p><h3 id="stage-heading"></h3>
+              <p class="muted">2 potential new songs · 1 possible match · 1 conversion/review concern</p>
+              <div class="notice" style="margin-top:10px"><strong>Possible match is not proof.</strong> Compare the entire songs and their identities before deciding. Existing website songs have not been overwritten.</div>
+              <div class="row wrap" style="margin-top:11px"><button class="button" type="button" id="compare">Compare example</button><button class="button" type="button" id="publish-new">Publish one example new song</button></div>
+            </div>
+            <div class="notice alert"><strong>After a website reset:</strong> importing EasyWorship again can create new website song IDs. Presenters may retain old entries and later show duplicates. A website backup restore is different and should preserve IDs.</div>
+          </div>
+        </section>
+
+        <section class="card panel" data-view="backup" hidden>
+          <p class="eyebrow">OWNER · RECOVERY</p><h2>Back up website songs</h2><p class="muted panel-intro">Create a complete recovery point in private R2 storage. Optionally download a separate copy to your device.</p>
+          <div class="stack">
+            <div class="section-box"><h3>Included in the proposed website backup</h3><ul><li>All song statuses, lyrics, metadata, stable song IDs and versions</li><li>Song revisions, issue details, review state and review queue</li><li>Song import staging, decisions and song-related import history</li><li>The website song schedule</li></ul></div>
+            <div class="notice"><strong>Not a full website backup.</strong> Other website features, general site activity logs, branch keys, media and external original files are separate. A Presenter song export is not this backup.</div>
+            <div class="notice"><strong>Website-managed retention:</strong> keep the current successful backup and two previous successful backups. Remove an older managed copy only after the new backup is safely retained. Never delete copies downloaded to your device.</div>
+            <div class="row wrap"><button class="button primary" type="button" id="make-backup">Simulate website backup</button><button class="button" type="button" id="download-backup">Simulate download</button><button class="button" type="button" data-go="restore">View recovery points</button></div>
+            <p class="muted" style="font-size:11px">Mock only: nothing is uploaded or downloaded. A real implementation must validate the backup and prove restore behavior; creating or checking a file alone does not prove a restore works. The backup format remains to be designed.</p>
+          </div>
+        </section>
+
+        <section class="card panel" data-view="reset" hidden>
+          <p class="eyebrow">DESTRUCTIVE · OWNER ONLY</p><h2>Reset website song area</h2><p class="muted panel-intro">Remove the entire live website song area—not just the visible library.</p>
+          <div class="stack">
+            <div class="danger-zone"><h3>This clears the live song area</h3><p class="muted">All songs and statuses, revisions, issues and review queue, song import staging/history, and the website song schedule. The current counts appear on the right.</p></div>
+            <div class="notice"><strong>Not affected:</strong> retained website backups, songs on Presenter computers, other website features, general site activity logs, media and branch keys. Sync will not automatically delete songs from Presenter.</div>
+            <div class="notice alert" id="reset-backup-status"></div>
+            <div class="row wrap"><button class="button" type="button" data-go="backup">Create current backup</button><button class="button danger" type="button" id="reset-open">Review reset</button></div>
+            <p class="muted" style="font-size:11px">Example policy: a current website song backup is required before reset. This mock cannot verify a real backup or perform a reset.</p>
+          </div>
+        </section>
+
+        <section class="card panel" data-view="restore" hidden>
+          <p class="eyebrow">REPLACE FROM RECOVERY POINT</p><h2>Restore website backup</h2><p class="muted panel-intro">Review a full backup, then explicitly replace the current website song area. This is not a merge.</p>
+          <div class="stack">
+            <label class="field-label">Example recovery point<select class="field" id="backup-select"></select></label>
+            <div id="no-backups" class="notice">No example backup yet. Simulate a backup first; nothing is stored on disk.</div>
+            <div id="restore-preview" hidden>
+              <div class="comparison"><div class="compare"><h3>Current website song area</h3><p class="muted" id="current-compare"></p></div><div class="compare"><h3>Selected backup</h3><p class="muted" id="backup-compare"></p></div></div>
+              <div class="notice alert" style="margin-top:10px"><strong>Replacement, not merge.</strong> Changes made after this backup—including song edits, reviews and schedule changes—will be replaced. The backup's song IDs should be preserved.</div>
+            </div>
+            <div class="notice" id="restore-backup-status"></div>
+            <div class="row wrap"><button class="button" type="button" data-go="backup">Back up current state</button><button class="button danger" type="button" id="restore-open">Review restore</button></div>
+            <p class="muted" style="font-size:11px">Restore must validate compatibility and references and either complete safely or leave the current state intact. This is a proposal, not tested production behavior.</p>
+          </div>
+        </section>
+      </div>
+      <aside class="card aside"><div class="facts">
+        <div><p class="eyebrow">EXAMPLE LIVE WEBSITE</p><h2>Song area</h2></div>
+        <div class="fact"><span>Songs · all statuses</span><strong id="count-songs"></strong></div>
+        <div class="fact"><span>Revisions</span><strong id="count-revisions"></strong></div>
+        <div class="fact"><span>Issues / review queue</span><strong id="count-review"></strong></div>
+        <div class="fact"><span>Staged / import batches</span><strong id="count-import"></strong></div>
+        <div class="fact"><span>Website schedule</span><strong id="count-schedule"></strong></div>
+        <div class="fact"><span>Example recovery points</span><strong id="count-backups"></strong></div>
+        <div class="notice"><strong>Sample data only.</strong> Counts and backups exist only in this tab and disappear on reload.</div>
+      </div></aside>
+    </div>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="compare-dialog"><div class="dialog-head"><div><p class="eyebrow">POSSIBLE MATCH · EXAMPLE</p><h2>Compare before deciding</h2></div><button class="button icon-button" data-close="compare-dialog" aria-label="Close">✕</button></div><div class="dialog-body"><div class="comparison"><div class="compare"><h3>Existing website song</h3><p class="muted">Morning song<br>Example chorus line<br>Existing website version</p></div><div class="compare"><h3>Incoming song</h3><p class="muted">Morning song<br>Example chorus line<br>Different incoming line</p></div></div><p class="muted">Matching titles are not enough. A real decision must show complete lyrics, provenance and any changed website revision.</p><div class="dialog-actions"><button class="button" data-close="compare-dialog">Close example</button></div></div></dialog>
+  <dialog id="reset-dialog"><div class="dialog-head"><div><p class="eyebrow">OWNER CONFIRMATION · EXAMPLE</p><h2>Reset website song area?</h2></div><button class="button icon-button" data-close="reset-dialog" aria-label="Close">✕</button></div><div class="dialog-body"><p id="reset-detail"></p><div class="notice alert"><strong>Entire live song area:</strong> songs, revisions, reviews, staging/import history and website song schedule. Retained backups and Presenter data remain separate.</div><label class="field-label">Type RESET to confirm<input class="field" id="reset-text" autocomplete="off"></label><div class="dialog-actions"><button class="button" data-close="reset-dialog">Cancel</button><button class="button danger" id="reset-confirm" disabled>Reset example song area</button></div></div></dialog>
+  <dialog id="restore-dialog"><div class="dialog-head"><div><p class="eyebrow">OWNER CONFIRMATION · EXAMPLE</p><h2>Replace from backup?</h2></div><button class="button icon-button" data-close="restore-dialog" aria-label="Close">✕</button></div><div class="dialog-body"><p id="restore-detail"></p><div class="notice alert"><strong>Not a merge.</strong> The current website song area will be replaced by the selected recovery point; later changes can be lost. Presenter computers are not modified.</div><label class="field-label">Type RESTORE to confirm<input class="field" id="restore-text" autocomplete="off"></label><div class="dialog-actions"><button class="button" data-close="restore-dialog">Cancel</button><button class="button danger" id="restore-confirm" disabled>Restore example backup</button></div></div></dialog>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let generation = 1, backupSerial = 0, source = 'easyworship', staged = false, published = false;
+    let live = {songs:4,revisions:7,issues:2,queue:1,staged:3,imports:1,schedule:2,generation};
+    let backups = [];
+    function notify(text) {
+      $('toast').textContent = text; $('toast').hidden = false;
+      clearTimeout(notify.timer); notify.timer = setTimeout(() => { $('toast').hidden = true; },4000);
+    }
+    function page(name) {
+      document.querySelectorAll('[data-view]').forEach(section => { section.hidden = section.dataset.view !== name; });
+      document.querySelectorAll('[data-page]').forEach(button => {
+        if (button.dataset.page === name) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+      });
+      render();
+    }
+    function changeLive() { live.generation = ++generation; }
+    function hasCurrentBackup() { return backups.some(backup => backup.data.generation === live.generation); }
+    function isEmpty() { return ['songs','revisions','issues','queue','staged','imports','schedule'].every(key => live[key] === 0); }
+    function selectedBackup() { return backups.find(backup => backup.id === $('backup-select').value); }
+    function describe(data) { return `${data.songs} songs · ${data.revisions} revisions · ${data.issues} issues · ${data.queue} in review · ${data.staged} staged · ${data.imports} imports · ${data.schedule} scheduled`; }
+    function render() {
+      $('count-songs').textContent = live.songs;
+      $('count-revisions').textContent = live.revisions;
+      $('count-review').textContent = `${live.issues} / ${live.queue}`;
+      $('count-import').textContent = `${live.staged} / ${live.imports}`;
+      $('count-schedule').textContent = live.schedule;
+      $('count-backups').textContent = backups.length;
+      $('download-backup').disabled = backups.length === 0;
+      $('reset-backup-status').innerHTML = hasCurrentBackup()
+        ? '<strong>Current example backup available.</strong> You can review the reset.'
+        : '<strong>Create a current example backup first.</strong> An older backup does not include subsequent website changes.';
+      $('reset-open').disabled = !hasCurrentBackup() || isEmpty();
+      const previous = $('backup-select').value;
+      $('backup-select').innerHTML = backups.length ? backups.map(backup => `<option value="${backup.id}">${backup.label}</option>`).join('') : '<option value="">No example recovery points</option>';
+      if (backups.some(backup => backup.id === previous)) $('backup-select').value = previous;
+      const backup = selectedBackup();
+      $('no-backups').hidden = !!backup;
+      $('restore-preview').hidden = !backup;
+      if (backup) {
+        $('current-compare').textContent = describe(live);
+        $('backup-compare').textContent = `${backup.label} · ${describe(backup.data)}`;
+      }
+      const canRestore = !!backup && (isEmpty() || hasCurrentBackup());
+      $('restore-open').disabled = !canRestore;
+      $('restore-backup-status').textContent = isEmpty()
+        ? 'The example website song area is empty; a selected recovery point can be reviewed.'
+        : hasCurrentBackup() ? 'A current example backup exists before replacement.' : 'Back up the current example song area before replacing it.';
+    }
+    function updateSource() {
+      document.querySelectorAll('[data-source]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.source === source)));
+      $('source-description').innerHTML = source === 'easyworship'
+        ? '<strong>EasyWorship source.</strong> The original file remains yours; the website stages converted candidates for Owner review.'
+        : '<strong>Presenter submission.</strong> A future explicit submission must be staged for an authorized reviewer. Website song corrections need identity and base-version checks.';
+    }
+    document.querySelectorAll('[data-page],[data-go]').forEach(button => button.addEventListener('click', () => page(button.dataset.page || button.dataset.go)));
+    document.querySelectorAll('[data-source]').forEach(button => button.addEventListener('click', () => { source = button.dataset.source; updateSource(); }));
+    $('stage').addEventListener('click', () => {
+      if (staged && !window.confirm('Replace this example staging view? The sample import history remains.')) return;
+      staged = true; published = false; live.staged += 4; live.imports += 1; changeLive();
+      $('stage-heading').textContent = source === 'easyworship' ? 'EasyWorship example' : 'Presenter submission example';
+      $('staged-example').hidden = false; $('publish-new').disabled = false;
+      render(); notify('Example staged in this tab; no file was opened.');
+    });
+    $('compare').addEventListener('click', () => $('compare-dialog').showModal());
+    $('publish-new').addEventListener('click', () => {
+      if (!staged || published) return;
+      live.songs += 1; live.revisions += 1; live.staged -= 1; changeLive(); published = true;
+      $('publish-new').disabled = true; render(); notify('One fictional new song published. Other candidates remain staged.');
+    });
+    $('make-backup').addEventListener('click', () => {
+      const backup = {id:`backup-${++backupSerial}`,label:`Example backup ${backupSerial}`,data:structuredClone(live)};
+      backups.unshift(backup); backups = backups.slice(0,3); render(); $('backup-select').value = backup.id;
+      notify('Example recovery point created in this tab only.');
+    });
+    $('download-backup').addEventListener('click', () => {
+      if (!backups.length) return;
+      notify('Example download only; no file was created.');
+    });
+    $('backup-select').addEventListener('change', render);
+    $('reset-open').addEventListener('click', () => {
+      if (!hasCurrentBackup() || isEmpty()) { notify('Create a current example backup first.'); return; }
+      $('reset-detail').textContent = `This will clear: ${describe(live)}. A current example backup is retained.`;
+      $('reset-text').value = ''; $('reset-confirm').disabled = true; $('reset-dialog').showModal();
+    });
+    $('reset-text').addEventListener('input', () => { $('reset-confirm').disabled = $('reset-text').value !== 'RESET'; });
+    $('reset-confirm').addEventListener('click', () => {
+      if ($('reset-text').value !== 'RESET' || !hasCurrentBackup()) { notify('Reset was not confirmed or the example backup is no longer current.'); return; }
+      live = {songs:0,revisions:0,issues:0,queue:0,staged:0,imports:0,schedule:0,generation:++generation};
+      staged = false; published = false; $('staged-example').hidden = true;
+      $('reset-dialog').close(); render(); notify('Example song area reset. Example backups remain.');
+    });
+    $('restore-open').addEventListener('click', () => {
+      const backup = selectedBackup();
+      if (!backup || (!isEmpty() && !hasCurrentBackup())) { notify('Select a backup and protect current example changes first.'); return; }
+      $('restore-detail').textContent = `Restore ${backup.label}: ${describe(backup.data)}. Current example: ${describe(live)}.`;
+      $('restore-text').value = ''; $('restore-confirm').disabled = true; $('restore-dialog').showModal();
+    });
+    $('restore-text').addEventListener('input', () => { $('restore-confirm').disabled = $('restore-text').value !== 'RESTORE'; });
+    $('restore-confirm').addEventListener('click', () => {
+      const backup = selectedBackup();
+      if ($('restore-text').value !== 'RESTORE' || !backup || (!isEmpty() && !hasCurrentBackup())) { notify('Restore was not confirmed or current example changes need a backup.'); return; }
+      live = {...structuredClone(backup.data),generation:++generation};
+      staged = false; published = false; $('staged-example').hidden = true;
+      $('restore-dialog').close(); render(); notify('Example backup restored in this tab only.');
+    });
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => $(button.dataset.close).close()));
+    $('theme').addEventListener('click', () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; });
+    updateSource(); render();
+  </script>
+</body>
+</html>

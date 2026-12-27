@@ -1,0 +1,23 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { remoteQrMatrix } = require('../dist-electron/shared/remoteQr.js');
+
+test('encodes local remote URLs as distinct QR matrices', () => {
+  const first = remoteQrMatrix('http://192.168.1.25:47836/remote');
+  const second = remoteQrMatrix('http://192.168.1.26:47836/remote');
+  assert.equal(first.length, 29);
+  assert.ok(first.every((row) => row.length === 29 && row.every((cell) => typeof cell === 'boolean')));
+  assert.notDeepEqual(first, second);
+});
+
+test('rejects credentials, non-remote paths and malformed addresses', () => {
+  for (const address of [
+    'https://192.168.1.25:47836/remote',
+    'http://user:password@192.168.1.25:47836/remote',
+    'http://192.168.1.25:47836/remote?code=secret',
+    'http://192.168.1.25:47836/remote#token',
+    'http://192.168.1.25:47836/mirror',
+    'http://example.com:47836/remote',
+    'not a URL',
+  ]) assert.throws(() => remoteQrMatrix(address), /address|URL/i);
+});

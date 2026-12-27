@@ -1,0 +1,15 @@
+@font-face { font-family: Baloo; src: url('/remote/baloo.ttf'); }
+@font-face { font-family: Tamil; src: url('/remote/tamil.ttf'); }
+@font-face { font-family: Inter; src: url('/remote/inter.ttf'); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+main { position: relative; container-type: inline-size; }
+#artwork { position: absolute; inset: 0; width: 100%; height: 100%; }
+#text { position: absolute; overflow: hidden; display: flex; flex-direction: column; line-height: 1.25; text-shadow: 0 1px 3px #000; }
+#reference { flex: none; width: 100%; font-weight: 800; white-space: nowrap; margin-bottom: .12em; }
+#reference:empty { margin: 0; }
+#lines { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .18em; }
+#lines.side-by-side { flex-direction: row; gap: 1em; }
+.line { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; align-items: center; }
+.line > span { display: block; width: 100%; white-space: pre-line; overflow-wrap: anywhere; }

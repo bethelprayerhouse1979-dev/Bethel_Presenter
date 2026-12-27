@@ -1,0 +1,31 @@
+{
+  "purpose": "Provisional interoperability fixture only; not a production wire schema.",
+  "digest": {
+    "domainAscii": "bethel-presenter-eligible-song-ids-v1",
+    "domainTerminatorHex": "00",
+    "countEncoding": "uint64-big-endian",
+    "idEncoding": "canonical-lowercase-uuid-network-order",
+    "order": "unsigned-byte-lexicographic",
+    "vectors": [
+      {
+        "name": "empty",
+        "ids": [],
+        "sha256": "d2d8cec6fe5effd5df4c5998a37115cb8476268a29e0a16d3d97bda137c3c033"
+      },
+      {
+        "name": "unordered-pair",
+        "ids": [
+          "123e4567-e89b-12d3-a456-426614174000",
+          "00000000-0000-0000-0000-000000000001"
+        ],
+        "sha256": "32489b09c52cd0a98b7a75318d571e69df42b4575853b6c561a9c44b102bb034"
+      }
+    ]
+  },
+  "chunks": {
+    "payloadUtf8Hex": "7b2274657874223a22e0ae9ae0af8be0aea4e0aea9e0af88227d",
+    "payloadSha256": "91faccc73fb209590b129cc33197ca534c53497db408156519fc115461a91608",
+    "chunkBytes": 10,
+    "text": "\u0b9a\u0bcb\u0ba4\u0ba9\u0bc8"
+  }
+}

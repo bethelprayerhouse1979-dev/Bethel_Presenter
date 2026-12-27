@@ -1,0 +1,96 @@
+{
+  "name": "bethel-presenter",
+  "version": "0.6.1",
+  "private": true,
+  "description": "Offline-first church presentation application",
+  "author": "Bethel Prayer House",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "dist-electron\\electron\\main.cjs",
+  "scripts": {
+    "build": "npm run typecheck && vite build && tsc -p tsconfig.electron.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test tests\\app.test.cjs tests\\song-sync.test.cjs tests\\song-atomic-write.test.cjs tests\\media-sync.test.cjs tests\\media-atomic-write.test.cjs tests\\remote-qr.test.cjs",
+    "package:windows": "npm run build && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.55.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "org.bethelprayerhouse.presenter",
+    "productName": "Bethel Presenter",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist",
+      "dist-electron",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources\\bibles",
+        "to": "bibles",
+        "filter": [
+          "tamil.db",
+          "kjv.db"
+        ]
+      },
+      {
+        "from": "resources\\media",
+        "to": "media",
+        "filter": [
+          "intro.mp4",
+          "outro-loop.mp4",
+          "outro-ending.mp4"
+        ]
+      },
+      {
+        "from": "src\\assets\\inter-OFL.txt",
+        "to": "licenses\\inter-OFL.txt"
+      },
+      {
+        "from": "src\\assets\\baloothambi2-OFL.txt",
+        "to": "licenses\\baloothambi2-OFL.txt"
+      },
+      {
+        "from": "src\\assets\\notosanstamil-OFL.txt",
+        "to": "licenses\\notosanstamil-OFL.txt"
+      }
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build\\icon.ico",
+      "artifactName": "Bethel-Presenter-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Admin · Branch connection concept</title>
+  <link rel="stylesheet" href="song-concepts.css">
+  <style>
+    [hidden] { display:none !important; }
+    .header-inner { width:min(1200px,100%); margin:auto; display:flex; align-items:center; gap:20px; }
+    .topnav { display:flex; gap:4px; overflow:auto; }
+    .topnav span,.topnav a { padding:9px 10px; white-space:nowrap; color:var(--muted); font-size:12px; font-weight:650; text-decoration:none; }
+    .topnav .active { border-radius:8px; background:var(--selected); color:var(--heading); }
+    .shell { max-width:1200px; margin:auto; padding:24px 24px 50px; }
+    .heading { display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+    .heading p { font-size:12px; margin-top:5px; }
+    .switcher { display:inline-flex; max-width:100%; overflow:auto; margin-bottom:16px; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:14px; align-items:start; }
+    .main-stack,.side-stack { display:grid; gap:14px; min-width:0; }
+    .section { padding:19px; }
+    .section-title { display:flex; justify-content:space-between; align-items:start; gap:10px; margin-bottom:14px; }
+    .section-title p,.section > p { font-size:12px; line-height:1.55; margin-top:6px; }
+    .branch-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:15px 0; border-top:1px solid var(--border); }
+    .branch-row strong { display:block; font-size:12px; }
+    .branch-row small { display:block; font-size:11px; margin-top:4px; }
+    .branch-row .button { min-width:102px; }
+    .stack-tight { display:grid; gap:10px; }
+    .side-stack p,.side-stack li { font-size:11px; line-height:1.6; }
+    .side-stack ul { margin:8px 0 0; padding-left:18px; }
+    .side-stack li + li { margin-top:5px; }
+    .alert { border-color:#e6d3a9; background:#fff9e9; color:#5f4b1f; }
+    html[data-theme="dark"] .alert { border-color:#806e42; background:#3a2e1d; color:#eed9a4; }
+    .alert strong { color:inherit; }
+    .success { background:var(--good-bg); color:var(--good); }
+    .success strong { color:inherit; }
+    .sample-code { display:block; padding:13px; border:1px dashed var(--border); border-radius:9px; background:var(--soft); font:700 14px ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+    .row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; }
+    .presenter-bar { padding:13px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .presenter-bar strong { display:block; font-size:12px; }
+    .presenter-body { padding:22px; }
+    .presenter-body h2 { font-size:23px; }
+    .presenter-body > p { max-width:650px; font-size:12px; margin:6px 0 16px; }
+    .presenter-body .field-label { margin-top:16px; max-width:560px; }
+    .details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+    .detail { border:1px solid var(--border); border-radius:9px; padding:11px; }
+    .detail strong { display:block; font-size:11px; }
+    .detail small { display:block; font-size:11px; margin-top:4px; }
+    .test-result { margin-top:14px; }
+    .dialog-body { max-height:calc(100vh - 105px); overflow:auto; }
+    .dialog-body p { font-size:12px; line-height:1.6; }
+    .check-row { display:flex; align-items:start; gap:9px; padding:10px; border:1px solid var(--border); border-radius:9px; font-size:11px; line-height:1.55; }
+    .check-row input { accent-color:#a31b1b; margin-top:3px; }
+    .result-branch { font-weight:750; }
+    @media(max-width:850px) { .layout { grid-template-columns:1fr; } .side-stack { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:620px) { .shell { padding:18px 12px 35px; } .header-inner { flex-wrap:wrap; } .topnav { width:100%; } .section,.presenter-body { padding:16px; } .side-stack,.details { grid-template-columns:1fr; } .branch-row { grid-template-columns:minmax(0,1fr) auto; } .branch-row .button { grid-column:1 / -1; justify-self:start; } }
+  </style>
+</head>
+<body>
+  <div class="demo">INTERACTIVE CONCEPT ONLY · DO NOT ENTER REAL KEYS · NO NETWORK, CREDENTIALS OR PRESENTER DATA ARE ACCESSED</div>
+  <header class="topbar"><div class="header-inner">
+    <div class="brand"><img src="../public/assets/logo.png" alt=""><div><strong>Bethel Admin</strong><small>PRAYER HOUSE</small></div></div>
+    <div class="grow"></div>
+    <nav class="topnav" aria-label="Example admin navigation"><span>Home</span><span>Posts</span><span>Calendar</span><span>Branches</span><a href="songs-library-website.html" target="_blank" rel="noopener">Songs ↗</a><a href="media-website.html" target="_blank" rel="noopener">Media ↗</a><span class="active">Presenter access</span></nav>
+    <span class="pill">OWNER · EXAMPLE</span><button class="button icon-button" id="theme" type="button" aria-label="Toggle dark mode">◐</button>
+  </div></header>
+  <main class="shell">
+    <div class="heading"><div><p class="eyebrow">ADMIN / PRESENTER ACCESS</p><h1>Connect your branches</h1><p class="muted">A shared branch key lets each Presenter check for approved website content.</p></div><span class="pill">WEBSITE → PRESENTER</span></div>
+    <div class="tabs switcher" role="group" aria-label="Concept view">
+      <button type="button" data-screen="website" aria-pressed="true">Website · Branch keys</button>
+      <button type="button" data-screen="presenter" aria-pressed="false">Presenter · Connection</button>
+    </div>
+    <section id="website-view" class="layout" aria-label="Website branch key management">
+      <div class="main-stack">
+        <section class="card section">
+          <div class="section-title"><div><p class="eyebrow">ONE SHARED KEY PER BRANCH</p><h2>Branch connections</h2><p class="muted">Manage example access. A configured key is not proof that any computer is connected or synced.</p></div></div>
+          <div id="branch-list"></div>
+          <div class="notice alert"><strong>Rotating a key affects the whole branch.</strong> Every Presenter using its old key must be updated before it can check again. Local offline content remains available.</div>
+        </section>
+        <section class="card section">
+          <p class="eyebrow">SCOPE OF ACCESS</p><h2>Download-only by design</h2>
+          <div class="details">
+            <div class="detail"><strong>Shared songs</strong><small>The full shared library, including unpublished songs; owner-only notes stay private.</small></div>
+            <div class="detail"><strong>Branch media &amp; shortcuts</strong><small>Only media shared with this branch and its own assignments.</small></div>
+            <div class="detail"><strong>No website administration</strong><small>A Presenter key cannot edit website content or manage branch access.</small></div>
+            <div class="detail"><strong>No automatic sync</strong><small>Presenter checks, reviews and applies changes only when the operator chooses.</small></div>
+          </div>
+        </section>
+      </div>
+      <aside class="side-stack">
+        <section class="card section"><p class="eyebrow">IMPORTANT</p><h2>Keep keys private</h2><ul><li>Send a key privately to trusted operators.</li><li>Do not put it in code, logs, installers or backups.</li><li>Anyone with a branch key may access its allowed content.</li></ul></section>
+        <section class="card section"><p class="eyebrow">DEMO ONLY</p><h2>Try the flow</h2><p class="muted">Generate a sample for South branch, then use it in the Presenter walkthrough. Sample keys are not real credentials.</p><div class="row-actions"><button class="button" type="button" id="go-presenter">Open Presenter example</button></div></section>
+        <section class="card section"><p class="eyebrow">RELATED CONCEPT</p><h2>Review &amp; sync</h2><p class="muted">Connecting does not apply songs or media. The separate sync walkthrough shows selection and review.</p><div class="row-actions"><a class="button" href="presenter-sync-website.html" target="_blank" rel="noopener">Open sync walkthrough ↗</a></div></section>
+      </aside>
+    </section>
+    <section id="presenter-view" class="layout" aria-label="Presenter connection walkthrough" hidden>
+      <div class="main-stack">
+        <div class="notice alert"><strong>Example only:</strong> use only the demo values shown here. Do not enter a real key. Nothing is sent or saved outside this tab.</div>
+        <section class="card">
+          <div class="presenter-bar"><div><p class="eyebrow">BETHEL PRESENTER</p><strong>Website connection</strong></div><span class="pill" id="saved-pill">No saved example</span></div>
+          <div class="presenter-body">
+            <h2>Connect this computer</h2>
+            <p class="muted">Test an example key first. Confirm the branch, then choose whether to save the example connection. Existing local songs and media will not be changed.</p>
+            <div class="notice" id="saved-summary"><strong>No example connection saved.</strong> Presenter can still use its existing offline content.</div>
+            <label class="field-label">Example branch key
+              <input class="field" id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Enter a DEMO key only">
+            </label>
+            <p class="muted" style="font-size:11px;margin-top:6px">Starting sample: <code>DEMO-CENTRAL-1</code> (until rotated). Fictional and not secure.</p>
+            <div class="row-actions"><button class="button primary" type="button" id="test-key">Test example key</button><button class="button" type="button" id="test-saved" hidden>Test saved example</button><button class="button" type="button" id="toggle-offline">Simulate website offline</button></div>
+            <div id="test-result" class="notice test-result" role="status" hidden></div>
+            <div id="test-actions" class="row-actions" hidden><button class="button primary" type="button" id="save-connection">Save example connection</button><button class="button" type="button" id="cancel-test">Cancel</button></div>
+          </div>
+        </section>
+      </div>
+      <aside class="side-stack">
+        <section class="card section"><p class="eyebrow">OFFLINE FIRST</p><h2>Connection is optional</h2><p class="muted">An invalid key or an unreachable website does not remove local content. Entering a key does not start a sync.</p></section>
+        <section class="card section"><p class="eyebrow">SHARED KEY</p><h2>One key, many computers</h2><p class="muted">The website cannot use this shared key alone to identify or revoke one specific Presenter computer.</p></section>
+        <section class="card section"><p class="eyebrow">LOCAL DATA</p><h2>Switching branches</h2><p class="muted">A branch change requires confirmation. Existing local media is not deleted or automatically reassigned.</p></section>
+      </aside>
+    </section>
+  </main>
+  <dialog id="key-dialog" aria-labelledby="key-dialog-title"><div class="dialog-head"><div><p class="eyebrow" id="key-dialog-eyebrow">BRANCH ACCESS</p><h2 id="key-dialog-title"></h2></div><button class="button icon-button" type="button" data-close="key-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <div id="key-confirm-step" class="stack-tight">
+      <p class="muted" id="key-confirm-text"></p>
+      <div class="notice alert" id="rotation-warning" hidden><strong>The old key will stop working immediately in this example.</strong> All computers using it need the new key; the website cannot identify or update them individually. Already downloaded data remains available offline.</div>
+      <label class="check-row" id="rotation-ack-row" hidden><input type="checkbox" id="rotation-ack"><span>I understand that all computers using the old branch key must be updated.</span></label>
+      <div class="dialog-actions"><button class="button" type="button" data-close="key-dialog">Cancel</button><button class="button primary" type="button" id="confirm-key">Generate sample key</button></div>
+    </div>
+    <div id="key-result-step" class="stack-tight" hidden>
+      <div class="notice alert"><strong>Illustrative one-time display.</strong> In the proposed real flow, securely provide the key to trusted operators before closing. This sample is not a real credential.</div>
+      <code class="sample-code" id="sample-key"></code>
+      <p class="muted">The mock keeps this sample only in this tab. The real system’s secure key storage and delivery still need implementation.</p>
+      <div class="dialog-actions"><button class="button" type="button" data-close="key-dialog">Close</button><button class="button primary" type="button" id="try-sample">Try in Presenter example</button></div>
+    </div>
+  </div></dialog>
+  <dialog id="switch-dialog" aria-labelledby="switch-title"><div class="dialog-head"><div><p class="eyebrow">CONFIRM CONNECTION</p><h2 id="switch-title">Switch example branch?</h2></div><button class="button icon-button" type="button" data-close="switch-dialog" aria-label="Close">✕</button></div><div class="dialog-body">
+    <p id="switch-text"></p><div class="notice alert">Previously downloaded songs and media remain on this computer. The new branch's assignments are not applied automatically; review changes during a future sync.</div>
+    <div class="dialog-actions"><button class="button" type="button" data-close="switch-dialog">Cancel</button><button class="button primary" type="button" id="confirm-switch">Confirm example switch</button></div>
+  </div></dialog>
+  <script>
+    const $ = id => document.getElementById(id);
+    const branches = [
+      {id:'central',name:'Central branch',version:1},
+      {id:'north',name:'North branch',version:1},
+      {id:'south',name:'South branch',version:0}
+    ];
+    let editingBranch = null, pendingConnection = null, savedConnection = null, offline = false;
+    function sampleKey(branch) { return `DEMO-${branch.id.toUpperCase()}-${branch.version}`; }
+    function showScreen(name) {
+      $('website-view').hidden = name !== 'website'; $('presenter-view').hidden = name !== 'presenter';
+      document.querySelectorAll('[data-screen]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.screen === name)));
+    }
+    function renderBranches() {
+      $('branch-list').innerHTML = branches.map(branch => `<div class="branch-row"><div><strong>${branch.name}</strong><small>${branch.version ? 'Example key configured · value not shown' : 'No example key configured'}</small></div><span class="pill ${branch.version ? 'good' : ''}">${branch.version ? 'Configured' : 'Not configured'}</span><button class="button" type="button" data-manage="${branch.id}">${branch.version ? 'Rotate key' : 'Create key'}</button></div>`).join('');
+    }
+    function clearTest() { pendingConnection = null; $('test-result').hidden = true; $('test-result').textContent = ''; $('test-actions').hidden = true; }
+    function showResult(message,kind) {
+      $('test-result').className = `notice test-result ${kind}`;
+      $('test-result').textContent = message; $('test-result').hidden = false;
+    }
+    function renderSaved() {
+      $('saved-pill').textContent = savedConnection ? `${savedConnection.branch.name} · example saved` : 'No saved example';
+      $('test-saved').hidden = !savedConnection;
+      $('saved-summary').textContent = savedConnection
+        ? `Saved example: ${savedConnection.branch.name}. This does not show whether a check would succeed now or whether updates were applied.`
+        : 'No example connection saved. Presenter can still use its existing offline content.';
+    }
+    function savePending() {
+      if (!pendingConnection || offline || pendingConnection.key !== sampleKey(pendingConnection.branch)) {
+        clearTest(); showResult('The example key is no longer valid or the website is offline. Test again; the previous saved connection is unchanged.','alert'); return;
+      }
+      savedConnection = {branch:pendingConnection.branch,key:pendingConnection.key};
+      $('key-input').value = ''; clearTest(); renderSaved();
+      showResult(`Example connection saved for ${savedConnection.branch.name}. No content was downloaded or changed.`,'success');
+    }
+    document.querySelectorAll('[data-screen]').forEach(button => button.addEventListener('click',() => showScreen(button.dataset.screen)));
+    $('go-presenter').addEventListener('click',() => showScreen('presenter'));
+    $('branch-list').addEventListener('click',event => {
+      const button = event.target.closest('[data-manage]'); if (!button) return;
+      editingBranch = branches.find(branch => branch.id === button.dataset.manage); if (!editingBranch) return;
+      const rotation = editingBranch.version > 0;
+      $('key-dialog-title').textContent = `${rotation ? 'Rotate' : 'Create'} key · ${editingBranch.name}`;
+      $('key-confirm-text').textContent = rotation ? 'Generate a replacement sample key for this branch?' : 'Generate a sample key for this branch?';
+      $('rotation-warning').hidden = !rotation; $('rotation-ack-row').hidden = !rotation;
+      $('rotation-ack').checked = false; $('confirm-key').disabled = rotation;
+      $('confirm-key').textContent = rotation ? 'Rotate sample key' : 'Generate sample key';
+      $('key-confirm-step').hidden = false; $('key-result-step').hidden = true; $('sample-key').textContent = '';
+      $('key-dialog').showModal();
+    });
+    $('rotation-ack').addEventListener('change',() => { $('confirm-key').disabled = !$('rotation-ack').checked; });
+    $('confirm-key').addEventListener('click',() => {
+      if (!editingBranch || (editingBranch.version > 0 && !$('rotation-ack').checked)) return;
+      editingBranch.version += 1; $('sample-key').textContent = sampleKey(editingBranch);
+      $('key-confirm-step').hidden = true; $('key-result-step').hidden = false; renderBranches();
+    });
+    $('try-sample').addEventListener('click',() => {
+      if (!editingBranch || !editingBranch.version) return;
+      $('key-input').value = sampleKey(editingBranch); clearTest(); $('key-dialog').close(); showScreen('presenter');
+    });
+    $('key-dialog').addEventListener('close',() => { $('sample-key').textContent = ''; editingBranch = null; });
+    $('key-input').addEventListener('input',clearTest);
+    $('toggle-offline').addEventListener('click',() => {
+      offline = !offline; $('toggle-offline').textContent = offline ? 'Simulate website online' : 'Simulate website offline';
+      clearTest(); showResult(offline ? 'Example website is offline. Existing local content and saved connection are unchanged.' : 'Example website is online. Test the key when ready.',offline ? 'alert' : '');
+    });
+    $('test-key').addEventListener('click',() => {
+      clearTest();
+      if (offline) { showResult('Could not reach the example website. Try again later; local content and any saved connection remain unchanged.','alert'); return; }
+      const key = $('key-input').value.trim(), branch = branches.find(entry => entry.version && sampleKey(entry) === key);
+      if (!branch) { showResult('Example key not recognized or no longer active. Check the sample value or contact your administrator. The saved connection was not changed.','alert'); return; }
+      pendingConnection = {branch,key};
+      showResult(`Example key accepted for ${branch.name}. Confirm this is the intended branch before saving. No sync has started.`,'success');
+      $('test-actions').hidden = false;
+    });
+    $('test-saved').addEventListener('click',() => {
+      clearTest(); if (!savedConnection) return;
+      if (offline) { showResult('Could not reach the example website. Local content and the saved connection remain unchanged.','alert'); return; }
+      if (savedConnection.key !== sampleKey(savedConnection.branch)) {
+        showResult('The saved example key is no longer active. Ask your administrator for the replacement; local content remains available.','alert'); return;
+      }
+      showResult(`Saved example key accepted for ${savedConnection.branch.name}. No content was downloaded or changed.`,'success');
+    });
+    $('cancel-test').addEventListener('click',clearTest);
+    $('save-connection').addEventListener('click',() => {
+      if (!pendingConnection) return;
+      if (savedConnection && savedConnection.branch.id !== pendingConnection.branch.id) {
+        $('switch-text').textContent = `Replace the saved ${savedConnection.branch.name} connection with ${pendingConnection.branch.name} on this example computer?`;
+        $('switch-dialog').showModal(); return;
+      }
+      savePending();
+    });
+    $('confirm-switch').addEventListener('click',() => { $('switch-dialog').close(); savePending(); });
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click',() => $(button.dataset.close).close()));
+    $('theme').addEventListener('click',() => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; });
+    renderBranches(); renderSaved();
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+body { margin: 0; font: 16px/1.5 sans-serif; background: #fdfbf7; color: #26201f; }
+main { max-width: 38rem; margin: 2rem auto; padding: 1rem; }
+h1 { color: #6e1212; }
+#status { padding: 1rem; background: #fcf4df; font-weight: bold; }
+#status.failed { background: #fee7e7; color: #8c1f23; }

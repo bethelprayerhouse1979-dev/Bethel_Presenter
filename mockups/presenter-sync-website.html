@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Admin · Presenter sync concept</title>
+  <link rel="stylesheet" href="song-concepts.css">
+  <style>
+    .header-inner { width:min(1250px,100%); margin:auto; display:flex; align-items:center; gap:20px; }
+    .topnav { display:flex; gap:4px; overflow:auto; }
+    .topnav span { padding:9px 10px; white-space:nowrap; color:var(--muted); font-size:12px; font-weight:650; }
+    .topnav .active { border-radius:8px; background:var(--selected); color:var(--heading); }
+    .shell { max-width:1250px; margin:auto; padding:24px 24px 50px; }
+    .heading { display:flex; align-items:end; justify-content:space-between; gap:16px; margin-bottom:18px; }
+    .heading p { font-size:12px; margin-top:5px; }
+    .switcher { margin-bottom:18px; display:inline-flex; max-width:100%; overflow:auto; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:15px; align-items:start; }
+    .main-stack,.side-stack { display:grid; gap:15px; min-width:0; }
+    .section { padding:18px; }
+    .section-title { display:flex; justify-content:space-between; align-items:start; gap:12px; margin-bottom:14px; }
+    .section-title p { font-size:12px; margin-top:5px; }
+    .flow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .flow-step { padding:13px; border:1px solid var(--border); border-radius:10px; background:var(--soft); }
+    .flow-step .number { display:inline-grid; place-items:center; width:23px; height:23px; margin-bottom:10px; background:var(--surface); color:var(--heading); border:1px solid var(--border); border-radius:50%; font-size:11px; font-weight:750; }
+    .flow-step strong { display:block; font-size:12px; }
+    .flow-step p { font-size:11px; margin-top:5px; line-height:1.55; }
+    .content-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .content-item { padding:13px; border:1px solid var(--border); border-radius:10px; }
+    .content-item strong { display:block; font-size:12px; margin-bottom:5px; }
+    .content-item small { display:block; font-size:11px; }
+    .branch-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-top:1px solid var(--border); }
+    .branch-row strong { display:block; font-size:12px; }
+    .branch-row small { display:block; font-size:11px; margin-top:3px; }
+    .side-stack .section p { font-size:11px; line-height:1.6; }
+    .side-stack .button { margin-top:12px; }
+    .presenter-shell { max-width:950px; margin:0 auto; }
+    .presenter-bar { padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; border-bottom:1px solid var(--border); }
+    .presenter-bar strong { font-size:12px; }
+    .presenter-body { padding:24px; }
+    .presenter-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; margin-bottom:20px; }
+    .presenter-heading p { max-width:580px; font-size:12px; line-height:1.6; margin-top:7px; }
+    .status-line { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:15px 0; }
+    .status-line small { font-size:11px; }
+    .change-row { display:grid; grid-template-columns:20px 40px minmax(0,1fr) auto; gap:12px; align-items:start; padding:15px 0; border-top:1px solid var(--border); }
+    .change-row input { width:16px; height:16px; margin:9px 0 0; accent-color:#a31b1b; }
+    .change-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--soft); color:var(--heading); font-size:14px; font-weight:750; }
+    .change-row h3 { margin:2px 0 5px; }
+    .change-row p { font-size:11px; line-height:1.6; }
+    .actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
+    .actions .muted { font-size:11px; }
+    .alert { border:1px solid #e6d3a9; background:#fff9e9; color:#5f4b1f; }
+    html[data-theme="dark"] .alert { border-color:#806e42; background:#3a2e1d; color:#eed9a4; }
+    .alert strong { color:inherit; }
+    .success { border:1px solid var(--border); background:var(--good-bg); color:var(--good); }
+    .success strong { color:inherit; }
+    [hidden] { display:none !important; }
+    @media(max-width:850px) { .layout { grid-template-columns:1fr; } .side-stack { grid-template-columns:repeat(2,minmax(0,1fr)); } .side-stack .section:last-child { grid-column:1 / -1; } }
+    @media(max-width:620px) { .shell { padding:18px 12px 35px; } .header-inner { flex-wrap:wrap; } .topnav { width:100%; } .heading,.presenter-heading { flex-wrap:wrap; } .flow,.content-grid,.side-stack { grid-template-columns:1fr; } .side-stack .section:last-child { grid-column:auto; } .presenter-body { padding:16px; } .change-row { grid-template-columns:20px 34px minmax(0,1fr); } .change-row > .pill { grid-column:3; justify-self:start; } }
+  </style>
+</head>
+<body>
+  <div class="demo">INTERACTIVE CONCEPT ONLY · EXAMPLE DATA · NO WEBSITE OR PRESENTER DATA IS ACCESSED OR CHANGED</div>
+  <header class="topbar"><div class="header-inner">
+    <div class="brand"><img src="../public/assets/logo.png" alt=""><div><strong>Bethel Admin</strong><small>PRAYER HOUSE</small></div></div>
+    <div class="grow"></div>
+    <nav class="topnav" aria-label="Example admin navigation"><span>Home</span><span>Posts</span><span>Calendar</span><span>Branches</span><span>Songs</span><span class="active">Presenter sync</span></nav>
+    <span class="pill">OWNER · All churches</span><button class="button icon-button" id="theme" aria-label="Toggle dark mode">◐</button>
+  </div></header>
+
+  <main class="shell">
+    <div class="heading">
+      <div><p class="eyebrow">ADMIN / PRESENTER SYNC</p><h1>Keep Presenter up to date</h1><p class="muted">One place to understand what your branches can download.</p></div>
+      <span class="pill">WEBSITE → PRESENTER</span>
+    </div>
+    <div class="tabs switcher" role="group" aria-label="Concept view">
+      <button type="button" data-screen="website" aria-pressed="true">Website · Sync overview</button>
+      <button type="button" data-screen="presenter" aria-pressed="false">Presenter · Try the flow</button>
+    </div>
+
+    <section id="website-view" aria-label="Website sync overview">
+      <div class="layout">
+        <div class="main-stack">
+          <section class="card section">
+            <div class="section-title"><div><p class="eyebrow">MANUAL SYNC</p><h2>Review before updating</h2><p class="muted">The operator starts sync in Presenter. Nothing is sent to a computer automatically.</p></div></div>
+            <div class="flow">
+              <div class="flow-step"><span class="number">1</span><strong>Check for changes</strong><p class="muted">Presenter connects using the branch's key and compares its local versions.</p></div>
+              <div class="flow-step"><span class="number">2</span><strong>Review and choose</strong><p class="muted">See changes and select the categories to update, such as media only.</p></div>
+              <div class="flow-step"><span class="number">3</span><strong>Choose to proceed</strong><p class="muted">Apply the reviewed update, or cancel and keep working offline.</p></div>
+            </div>
+            <div class="actions"><button class="button primary" id="try-flow">Try Presenter walkthrough</button><span class="muted">A sample walkthrough, not a connection.</span></div>
+          </section>
+
+          <section class="card section">
+            <div class="section-title"><div><p class="eyebrow">SYNC CONTENT</p><h2>What can be included</h2><p class="muted">Exact changes are calculated by comparing with a particular Presenter computer.</p></div></div>
+            <div class="content-grid">
+              <div class="content-item"><strong>Songs <span class="pill">Common to all branches</span></strong><small>The full shared library, including unpublished and unverified songs. Owner-only notes stay private.</small></div>
+              <div class="content-item"><strong>Media <span class="pill">Selective branch access</span></strong><small>New and changed items shared with this branch. Existing local versions remain.</small></div>
+              <div class="content-item"><strong>Intro <span class="pill">Branch example</span></strong><small>Show when the website's intro for this branch has changed.</small></div>
+              <div class="content-item"><strong>Monthly promise <span class="pill">Branch example</span></strong><small>Show an updated monthly promise applicable to this branch.</small></div>
+            </div>
+            <div class="notice" style="margin-top:12px"><strong>Website changes do not appear instantly in Presenter.</strong> The operator must check, review and proceed. <a href="media-website.html" target="_blank" rel="noopener">Explore the media and branch concept ↗</a></div>
+          </section>
+
+          <section class="card section">
+            <div class="section-title"><div><p class="eyebrow">BRANCH ACCESS</p><h2>Branch connections</h2><p class="muted">Illustrative branches and configuration states only.</p></div><span class="pill">1 shared key per branch</span></div>
+            <div class="branch-row"><div><strong>Central branch</strong><small>Example configuration</small></div><span class="pill good"><span class="dot"></span>Configured</span></div>
+            <div class="branch-row"><div><strong>North branch</strong><small>Example configuration</small></div><span class="pill good"><span class="dot"></span>Configured</span></div>
+            <div class="branch-row"><div><strong>South branch</strong><small>Example configuration</small></div><span class="pill">Not configured</span></div>
+            <div class="notice"><strong>Configuration is not sync status.</strong> A key can be shared by multiple computers. The website cannot identify a specific computer or prove an update was applied from a request alone.</div>
+          </section>
+        </div>
+        <aside class="side-stack">
+          <section class="card section"><p class="eyebrow">OFFLINE TRANSFER</p><h2>Export songs</h2><p class="muted" style="margin-top:8px">Take a full-library JSON package to a Presenter computer without network access.</p><button class="button" id="export-info">View export details</button></section>
+          <section class="card section"><p class="eyebrow">BRANCH KEYS</p><h2>Access &amp; security</h2><p class="muted" style="margin-top:8px">Keys are configured securely on the server and in Presenter, not displayed here. Replacing a shared branch key affects every computer using it.</p><button class="button" id="key-info">How keys work</button><p style="margin-top:10px"><a href="branch-connection-website.html" target="_blank" rel="noopener">Explore branch connection concept ↗</a></p></section>
+          <section class="card section"><p class="eyebrow">KEEP SEPARATE</p><h2>Website backup</h2><p class="muted" style="margin-top:8px">A Presenter song export is not a full website backup. Website recovery must preserve identities and review information.</p></section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="presenter-view" class="presenter-shell" aria-label="Presenter sync walkthrough" hidden>
+      <div class="notice" style="margin-bottom:12px"><strong>Walkthrough only.</strong> Sample numbers and content are fictional. No key, connection, download or update is used.</div>
+      <div class="card">
+        <div class="presenter-bar"><div><p class="eyebrow">BETHEL PRESENTER</p><strong>Sync with website</strong></div><span class="pill">CENTRAL BRANCH · EXAMPLE</span></div>
+        <div class="presenter-body">
+          <div class="presenter-heading"><div><p class="eyebrow">MANUAL UPDATE</p><h2>Bring your branch up to date</h2><p class="muted">Check the website for changes, review the summary, then decide whether to apply them. Your local library is available offline.</p></div><span class="pill" id="presenter-state">Ready to check</span></div>
+          <div id="ready">
+            <div class="notice"><strong>Before you start</strong><br>The check compares this computer with the website. It does not apply updates or upload local songs and edits.</div>
+            <div class="actions"><button class="button primary" id="check">Check for changes</button><button class="button" id="simulate-error">Simulate connection problem</button></div>
+          </div>
+          <div id="connection-error" hidden>
+            <div class="notice alert" role="alert"><strong>Could not check for updates</strong><br>Example: the website could not be reached. Nothing was changed; the existing offline library remains available.</div>
+            <div class="actions"><button class="button primary" id="retry">Try the sample check again</button><button class="button" id="error-back">Back</button></div>
+          </div>
+          <div id="summary" hidden>
+            <div class="status-line"><span class="pill good"><span class="dot"></span>Example check complete</span><small>For this computer · no updates applied yet</small></div>
+            <p class="muted" style="font-size:12px;margin-bottom:12px">Choose which categories to update. Unselected changes remain pending.</p>
+            <div class="change-row"><input class="category" id="select-songs" type="checkbox" value="Songs" aria-labelledby="songs-label" checked><span class="change-icon" aria-hidden="true">S</span><div><h3><label id="songs-label" for="select-songs">Songs</label></h3><p class="muted">2 new · 1 updated · 1 local edit needs review</p><button class="text-button" id="conflict">See example conflict</button></div><span class="pill warn">1 needs review</span></div>
+            <div class="change-row"><input class="category" id="select-media" type="checkbox" value="Media" aria-labelledby="media-label" checked><span class="change-icon" aria-hidden="true">M</span><div><h3><label id="media-label" for="select-media">Media</label></h3><p class="muted">1 new image · 1 updated video</p></div><span class="pill">2 changes</span></div>
+            <div class="change-row"><input class="category" id="select-intro" type="checkbox" value="Intro" aria-labelledby="intro-label" checked><span class="change-icon" aria-hidden="true">I</span><div><h3><label id="intro-label" for="select-intro">Intro · Central branch</label></h3><p class="muted">The branch intro has changed on the website.</p></div><span class="pill">Updated</span></div>
+            <div class="change-row"><input class="category" id="select-promise" type="checkbox" value="Monthly promise" aria-labelledby="promise-label" checked><span class="change-icon" aria-hidden="true">P</span><div><h3><label id="promise-label" for="select-promise">Monthly promise · Central branch</label></h3><p class="muted">A new monthly promise is available for this branch.</p></div><span class="pill">Updated</span></div>
+            <div class="notice alert" id="song-warning"><strong>One song has a local edit.</strong> In this example, the conflict is left for review; neither version is discarded. Missing songs are not deleted by sync.</div>
+            <div class="notice" id="dependency-notice" style="margin-top:10px" hidden><strong>Intro needs a media file.</strong> The example intro video is required. You will be asked to confirm it separately.</div>
+            <div class="actions"><button class="button primary" id="proceed">Proceed with 4 categories</button><button class="button" id="cancel">Cancel</button><span class="muted" id="selection-status" role="status">4 categories selected</span></div>
+          </div>
+          <div id="complete" hidden>
+            <div class="notice success" role="status"><strong>Example update complete</strong><br><span id="complete-text"></span><br>No real data was changed.</div>
+            <div class="actions"><button class="button" id="again">Start walkthrough again</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="notice" style="margin-top:12px"><strong>Media direction:</strong> Website removal does not delete downloaded copies. New versions use additional local space; a failed item does not discard successful downloads. Monthly and yearly promises use manually assigned media. This walkthrough does not implement these operations.</div>
+    </section>
+  </main>
+
+  <dialog id="info-dialog"><div class="dialog-head"><div><p class="eyebrow">CONCEPT DETAILS</p><h2 id="info-title"></h2></div><button class="button icon-button" data-close aria-label="Close">✕</button></div><div class="dialog-body"><p class="muted" id="info-text"></p><div class="dialog-actions"><button class="button" data-close>Close</button></div></div></dialog>
+  <dialog id="dependency-dialog"><div class="dialog-head"><div><p class="eyebrow">REQUIRED MEDIA · EXAMPLE</p><h2>Include the intro video?</h2></div><button class="button icon-button" id="dependency-close" aria-label="Close">✕</button></div><div class="dialog-body"><p class="muted" id="dependency-text"></p><div class="dialog-actions"><button class="button" id="dependency-cancel">Go back</button><button class="button primary" id="dependency-confirm">Confirm and proceed</button></div></div></dialog>
+  <script>
+    const $ = id => document.getElementById(id);
+    function showScreen(name) {
+      $('website-view').hidden = name !== 'website';
+      $('presenter-view').hidden = name !== 'presenter';
+      document.querySelectorAll('[data-screen]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.screen === name)));
+    }
+    function showStage(stage) {
+      ['ready', 'connection-error', 'summary', 'complete'].forEach(id => { $(id).hidden = id !== stage; });
+      $('presenter-state').textContent = { ready: 'Ready to check', 'connection-error': 'Check failed', summary: 'Review changes', complete: 'Example complete' }[stage];
+    }
+    function showInfo(title, text) {
+      $('info-title').textContent = title;
+      $('info-text').textContent = text;
+      $('info-dialog').showModal();
+    }
+    function selectedCategories() {
+      return [...document.querySelectorAll('.category:checked')].map(input => input.value);
+    }
+    function updateSelection() {
+      const count = selectedCategories().length;
+      $('proceed').disabled = count === 0;
+      $('proceed').textContent = count ? `Proceed with ${count} ${count === 1 ? 'category' : 'categories'}` : 'Select a category';
+      $('selection-status').textContent = `${count} ${count === 1 ? 'category' : 'categories'} selected`;
+      $('song-warning').hidden = !$('select-songs').checked;
+      $('dependency-notice').hidden = !$('select-intro').checked;
+    }
+    function beginCheck() {
+      document.querySelectorAll('.category').forEach(input => { input.checked = true; });
+      updateSelection();
+      showStage('summary');
+    }
+    function completeUpdate() {
+      const selected = selectedCategories();
+      const pending = [...document.querySelectorAll('.category:not(:checked)')].map(input => input.value);
+      let text = `Example selected: ${selected.join(', ')}. `;
+      text += pending.length ? `Still pending: ${pending.join(', ')}. ` : 'No categories were left unselected. ';
+      if (selected.includes('Songs')) text += 'One local song conflict remains for review. ';
+      if (selected.includes('Intro')) text += 'The example required intro video was included with your confirmation.';
+      $('complete-text').textContent = text;
+      showStage('complete');
+    }
+    document.querySelectorAll('[data-screen]').forEach(button => button.addEventListener('click', () => showScreen(button.dataset.screen)));
+    $('try-flow').addEventListener('click', () => showScreen('presenter'));
+    $('check').addEventListener('click', beginCheck);
+    $('retry').addEventListener('click', beginCheck);
+    $('simulate-error').addEventListener('click', () => showStage('connection-error'));
+    $('error-back').addEventListener('click', () => showStage('ready'));
+    $('cancel').addEventListener('click', () => showStage('ready'));
+    document.querySelectorAll('.category').forEach(input => input.addEventListener('change', updateSelection));
+    $('proceed').addEventListener('click', () => {
+      if (!selectedCategories().length) return;
+      if ($('select-intro').checked) {
+        $('dependency-text').textContent = $('select-media').checked
+          ? 'The selected Intro update needs its video file. The selected Media changes will also be included. This is a fictional example.'
+          : 'The selected Intro update needs its video file. Only that required file will be included; other Media changes will remain pending. This is a fictional example.';
+        $('dependency-dialog').showModal();
+      } else completeUpdate();
+    });
+    $('dependency-close').addEventListener('click', () => $('dependency-dialog').close());
+    $('dependency-cancel').addEventListener('click', () => $('dependency-dialog').close());
+    $('dependency-confirm').addEventListener('click', () => { $('dependency-dialog').close(); completeUpdate(); });
+    $('again').addEventListener('click', () => showStage('ready'));
+    $('export-info').addEventListener('click', () => showInfo('Full-library song export', 'The proposed JSON package contains the common song library, including unpublished songs. This demo does not create a file. Media and full website backups are separate; the exact file contract is not yet agreed.'));
+    $('key-info').addEventListener('click', () => showInfo('One shared key per branch', 'Each branch has its own credential, shared by its Presenter computers. Keep it out of source code, logs, installers and backups. Rotating it affects every computer using it. This mock does not configure or reveal keys.'));
+    $('conflict').addEventListener('click', () => showInfo('Local edit needs review', 'Example: both the website song and the locally edited song changed. Keep the earlier website base, the local edit and the incoming version for comparison. This example leaves the conflict unresolved; it does not discard either version.'));
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => $('info-dialog').close()));
+    $('theme').addEventListener('click', () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; });
+  </script>
+</body>
+</html>
