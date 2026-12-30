@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, nativeImage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs = require('node:fs/promises');
 import path = require('node:path');
-import { isObsSlot, obsArtwork, obsDefaults, obsSlots } from '../shared/obs';
+import { obsReferenceSize, isObsSlot, obsArtwork, obsDefaults, obsSlots } from '../shared/obs';
 import { isProjectionFont } from '../shared/display';
 import type { ObsConfig, ObsSettings, ObsSlot } from '../shared/obs';
 
@@ -24,7 +24,8 @@ function config(value: unknown, legacy = false): ObsConfig {
   const item = value as Record<string, unknown>;
   const keys = ['graphic', 'graphicName', 'align', 'color', 'bibleLanguage', 'reference', 'layout', 'font', 'x', 'y', 'width', 'size', 'opacity',
     ...(legacy ? [] : ['secondaryFont', 'songLabel', 'logo', 'surface', 'height']),
-    ...(!legacy && 'serviceMedia' in item ? ['serviceMedia'] : [])];
+    ...(!legacy && 'serviceMedia' in item ? ['serviceMedia'] : []),
+    ...(!legacy && 'referenceSize' in item ? ['referenceSize'] : [])];
   const number = (name: string, min: number, max: number) => typeof item[name] === 'number' &&
     Number.isFinite(item[name]) && (item[name] as number) >= min && (item[name] as number) <= max;
   if (Object.keys(item).length !== keys.length || keys.some((key) => !(key in item)) ||
@@ -40,7 +41,8 @@ function config(value: unknown, legacy = false): ObsConfig {
         (item.surface !== 'none' && item.surface !== 'lower-bar' && item.surface !== 'right-panel') ||
         !number('height', 5, 100))) ||
       (item.serviceMedia !== undefined && typeof item.serviceMedia !== 'boolean') ||
-      !number('x', 0, 90) || !number('y', 0, 95) || !number('width', 10, 100) || !number('size', 1, 6) || !number('opacity', 0, 100)) {
+      !number('x', 0, 90) || !number('y', 0, 95) || !number('width', 10, 100) || !number('size', 1, 6) || !number('opacity', 0, 100) ||
+      (item.referenceSize !== undefined && !number('referenceSize', 1, 6))) {
     throw new Error('Invalid OBS output settings.');
   }
   if ((item.x as number) + (item.width as number) > 100) throw new Error('Text left plus text width cannot exceed 100%.');
@@ -52,7 +54,8 @@ function config(value: unknown, legacy = false): ObsConfig {
     surface: legacy ? 'none' : item.surface as ObsConfig['surface'],
     x: item.x as number, y: item.y as number, width: item.width as number,
     height: legacy ? 100 - (item.y as number) : item.height as number, size: item.size as number, opacity: item.opacity as number,
-    ...(item.serviceMedia === true ? { serviceMedia: true } : {}) };
+    ...(item.serviceMedia === true ? { serviceMedia: true } : {}),
+    ...(typeof item.referenceSize === 'number' && item.referenceSize !== obsReferenceSize ? { referenceSize: item.referenceSize } : {}) };
 }
 
 function parse(value: unknown): ObsSettings {

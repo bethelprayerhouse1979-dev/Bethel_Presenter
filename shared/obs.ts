@@ -27,7 +27,10 @@ export interface ObsConfig {
   opacity: number;
   /** Lower third C only: also show service shortcut media. Stored only when on, so older settings stay valid. */
   serviceMedia?: boolean;
+  /** Largest size of the Bible reference or song label. Stored only when changed, so older settings stay valid. */
+  referenceSize?: number;
 }
+export const obsReferenceSize = 1.1;
 export interface ObsSettings {
   version: 2;
   revision: number;

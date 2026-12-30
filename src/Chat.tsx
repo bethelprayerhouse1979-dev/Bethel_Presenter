@@ -178,16 +178,19 @@ function Messages({ messages }: { messages: ChatMessage[] }) {
     <small>{item.name} · {new Date(item.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small><p>{item.text}</p></div>)}</div>;
 }
 
-export function FloatingChat({ chat, obsOpen }: { chat: ChatControl; obsOpen: boolean }) {
+export function FloatingChat({ chat, obsOpen, list, setList, toggle, manage }: {
+  chat: ChatControl; obsOpen: boolean; list: boolean; setList: (open: boolean) => void; toggle: () => void; manage: () => void;
+}) {
   const { status, busy, error, run } = chat;
-  const [list, setList] = useState(false);
   const [open, setOpen] = useState<string[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [read, setRead] = useState<Record<string, number>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [toast, setToast] = useState('');
   const previous = useRef<Record<string, number> | null>(null);
-  useEffect(() => { if (obsOpen) { setOpen([]); setList(false); } }, [obsOpen]);
+  const listBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (list) listBox.current?.focus({ preventScroll: true }); }, [list]);
+  useEffect(() => { if (obsOpen) { setOpen([]); setList(false); } }, [obsOpen, setList]);
   useEffect(() => {
     if (!status) return;
     const next: Record<string, number> = {};
@@ -209,23 +212,32 @@ export function FloatingChat({ chat, obsOpen }: { chat: ChatControl; obsOpen: bo
     const timer = window.setTimeout(() => setToast(''), 8000);
     return () => window.clearTimeout(timer);
   }, [toast]);
-  if (!status?.groups.length) return null;
+  if (!list && !status?.groups.length) return null;
+  const groups = status?.groups ?? [];
   function openGroup(id: string) {
     setOpen((old) => [...old.filter((item) => item !== id), id].slice(-2));
     setRecent((old) => [...old.filter((item) => item !== id), id].slice(-4));
-    const group = status!.groups.find((item) => item.id === id);
+    const group = groups.find((item) => item.id === id);
     if (group) setRead((old) => ({ ...old, [id]: group.messages[group.messages.length - 1]?.id ?? 0 }));
     setList(false); setToast('');
   }
-  const unread = (id: string) => status.groups.find((group) => group.id === id)?.messages.filter((item) => item.from !== 'presenter' && item.id > (read[id] ?? 0)).length ?? 0;
-  const total = status.groups.reduce((sum, group) => sum + unread(group.id), 0);
+  const unread = (id: string) => groups.find((group) => group.id === id)?.messages.filter((item) => item.from !== 'presenter' && item.id > (read[id] ?? 0)).length ?? 0;
+  const total = groups.reduce((sum, group) => sum + unread(group.id), 0);
   return <aside className="floating-chat" aria-label="Group chats">
     {toast && <button className="chat-toast" onClick={() => { setList(true); setToast(''); }}>{toast} · Open chats</button>}
-    {list && <div className="chat-list"><div className="chat-window-head"><strong>Chats</strong><button onClick={() => setList(false)} aria-label="Close chat list">×</button></div>
-      {status.groups.map((group) => <button className="chat-list-item" key={group.id} onClick={() => openGroup(group.id)}><span>{group.name}</span>{unread(group.id) > 0 && <b>{unread(group.id)}</b>}</button>)}</div>}
+    {list && <div className="chat-list" ref={listBox} role="region" aria-label="Chat box" tabIndex={-1}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setList(false); } }}><div className="chat-window-head"><strong>Chats</strong><button onClick={() => setList(false)} aria-label="Close chat list">×</button></div>
+      <div className="chat-list-state"><span role="status">{!status ? 'Chat status unavailable' : status.running ? 'Chat is on' : status.configured ? 'Chat is off' : 'Chat is not set up yet'}</span>
+        <button type="button" className="button button-outline compact" disabled={!status || busy} onClick={toggle}>
+          {status?.running ? 'Turn Chat off' : status && !status.configured ? 'Set up Chat' : 'Turn Chat on'}</button></div>
+      {(error || status?.error) && <p className="error" role="alert">{error || status?.error}</p>}
+      {status && !groups.length && <p className="muted">{status.configured ? 'No groups yet. Approve a phone, then create a group in User Management.'
+        : 'Choose a chat code and a network address first. Then approve phones and create a group.'}</p>}
+      {groups.map((group) => <button className="chat-list-item" key={group.id} onClick={() => openGroup(group.id)}><span>{group.name}</span>{unread(group.id) > 0 && <b>{unread(group.id)}</b>}</button>)}
+      <button type="button" className="chat-list-manage" onClick={manage}>User Management</button></div>}
     <div className="chat-windows">{open.map((id) => {
-      const group = status.groups.find((item) => item.id === id);
-      if (!group) return null;
+      const group = groups.find((item) => item.id === id);
+      if (!group || !status) return null;
       return <section className="chat-window" key={id} aria-label={`${group.name} chat`}><div className="chat-window-head"><strong>{group.name}</strong>
         <button aria-label={`Minimize ${group.name}`} onClick={() => setOpen((old) => old.filter((item) => item !== id))}>—</button></div>
         <Messages messages={group.messages} />
@@ -238,8 +250,8 @@ export function FloatingChat({ chat, obsOpen }: { chat: ChatControl; obsOpen: bo
           <button disabled={busy || !status.running || !(drafts[id] ?? '').trim()}>Send</button></form>
       </section>;
     })}</div>
-    <div className="chat-dock">{status.groups.filter((group) => recent.includes(group.id)).map((group) => <button key={group.id} onClick={() => openGroup(group.id)} aria-label={`Open ${group.name} chat${unread(group.id) ? `, ${unread(group.id)} unread` : ''}`}>
+    {groups.length > 0 && <div className="chat-dock">{groups.filter((group) => recent.includes(group.id)).map((group) => <button key={group.id} onClick={() => openGroup(group.id)} aria-label={`Open ${group.name} chat${unread(group.id) ? `, ${unread(group.id)} unread` : ''}`}>
       {group.name}{unread(group.id) > 0 && <b>{unread(group.id)}</b>}</button>)}
-      <button onClick={() => setList(!list)} aria-expanded={list} aria-label={`Chats${total ? `, ${total} unread` : ''}`}>Chats{total > 0 && <b>{total}</b>}</button></div>
+      <button onClick={() => setList(!list)} aria-expanded={list} aria-label={`Chats${total ? `, ${total} unread` : ''}`}>Chats{total > 0 && <b>{total}</b>}</button></div>}
   </aside>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isProjectionFont } from '../shared/display';
-import { obsArtwork, obsDefaults, obsSlots } from '../shared/obs';
+import { obsArtwork, obsDefaults, obsReferenceSize, obsSlots } from '../shared/obs';
 import type { ObsConfig, ObsRenderStatus, ObsSettings, ObsSlot } from '../shared/obs';
 import './obs.css';
 
@@ -55,7 +55,7 @@ export function ObsSettings({ remoteUrl }: { remoteUrl: string | null }) {
         return best;
       };
       const heading = preview.querySelector<HTMLElement>('.obs-preview-text strong');
-      const headingSize = heading?.parentElement ? fitText(heading, heading.parentElement, 1.1) : 1.1;
+      const headingSize = heading?.parentElement ? fitText(heading, heading.parentElement, draft.referenceSize ?? obsReferenceSize) : obsReferenceSize;
       const sizes = [...preview.querySelectorAll<HTMLElement>('.obs-preview-lines span')].map((element) =>
         element.parentElement ? fitText(element, element.parentElement, draft.size) : 0);
       setPreviewWarning(!headingSize || sizes.some((size) => !size || size < 1.2) || headingSize < 0.6);
@@ -203,6 +203,10 @@ export function ObsSettings({ remoteUrl }: { remoteUrl: string | null }) {
           ['height', 'Text height', 5, 100 - draft.y, 1], ['size', 'Text size', 1, 6, 0.1], ['opacity', 'Artwork / shape opacity', 0, 100, 1]] as const).map(([key, label, min, max, step]) =>
           <label className="select-label" key={key}>{label} · {draft[key]}{key === 'size' ? ' preview units' : '%'}
             <input type="range" min={min} max={max} step={step} value={draft[key]} onChange={(event) => change({ [key]: Number(event.target.value) })} /></label>)}
+        <label className="select-label">Bible reference / song label size · {draft.referenceSize ?? obsReferenceSize} preview units
+          <input type="range" min={1} max={6} step={0.1} value={draft.referenceSize ?? obsReferenceSize} onChange={(event) => {
+            const value = Number(event.target.value); change({ referenceSize: value === obsReferenceSize ? undefined : value });
+          }} /></label>
         <div className="settings-fields">
           <button type="button" className="button button-primary compact" disabled={busy || !dirty} onClick={() => void apply(false)}>Apply draft</button>
           <button type="button" className="button button-outline compact" disabled={busy || !dirty} onClick={() => {

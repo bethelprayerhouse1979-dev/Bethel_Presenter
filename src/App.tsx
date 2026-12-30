@@ -78,6 +78,7 @@ function initialIconMotion(): boolean {
 export function App() {
   const [appearance, setAppearance] = useState(initialTheme);
   const [slideAppearance, setSlideAppearance] = useState(initialSlideAppearance);
+  const [chatOpen, setChatOpen] = useState(false);
   const [iconMotion, setIconMotion] = useState(initialIconMotion);
   const [page, setPage] = useState<Page>('home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -261,30 +262,31 @@ export function App() {
     setMenuOpen(false);
   }
 
-  async function toggleRemote() {
-    if (!remote || remoteBusy) return;
-    if (remote.running && !window.confirm('Stopping Remote also disconnects OBS browser outputs and Projector Mirror. Continue?')) return;
+  async function toggleRemote(): Promise<boolean> {
+    if (!remote || remoteBusy) return false;
+    if (remote.running && !window.confirm('Stopping Remote also disconnects OBS browser outputs and Projector Mirror. Continue?')) return false;
     setRemoteBusy(true); setRemoteError('');
     try {
       if (remote.running) await window.presenter.stopRemote();
       else {
         const address = localStorage.getItem(remoteAddressKey) ?? '';
         if (!await window.presenter.remoteCodeConfigured() || !remote.addresses.includes(address)) {
-          setSettingsTab('Remote'); navigate('settings'); return;
+          setSettingsTab('Remote'); navigate('settings'); return true;
         }
         await window.presenter.startRemote(address);
       }
       refreshRemote();
     } catch (reason) { setRemoteError(`Remote: ${reason instanceof Error ? reason.message : String(reason)}`); }
     finally { setRemoteBusy(false); }
+    return false;
   }
   async function toggleChat() {
     if (!chat.status || chat.busy) return;
     if (chat.status.running) { await chat.run(() => window.presenter.stopChat()); return; }
     let address = '';
     try { address = localStorage.getItem('bethel-presenter-chat-address') ?? ''; }
-    catch { chat.setError('Could not load the saved Chat address. Choose it in User Management.'); navigate('users'); return; }
-    if (!chat.status.configured || !chat.status.addresses.includes(address)) { navigate('users'); return; }
+    catch { chat.setError('Could not load the saved Chat address. Choose it in User Management.'); setChatOpen(false); navigate('users'); return; }
+    if (!chat.status.configured || !chat.status.addresses.includes(address)) { setChatOpen(false); navigate('users'); return; }
     await chat.run(() => window.presenter.startChat(address));
   }
 
@@ -319,21 +321,22 @@ export function App() {
         library={mediaLibrary} openMedia={() => navigate('media')}
         remote={{ on: Boolean(remote?.running), disabled: !remote || remoteBusy, error: Boolean(remoteError || remote?.error),
           label: `Remote ${remote ? remote.running ? 'on · turn off' : 'off · turn on' : 'status unknown'}`,
-          description: `Remote ${remote ? remote.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => void toggleRemote() }}
+          description: `Remote ${remote ? remote.running ? 'on' : 'off' : 'status unknown'}`, toggle: toggleRemote }}
         obs={{ on: obs.state?.connection === 'connected', lost: obs.state?.connection === 'reconnecting', disabled: !obs.state || obs.busy,
           error: Boolean(obs.error || obs.state?.error), label: `OBS ${obs.state?.connection ?? 'unknown'}`, description: `OBS ${obs.state?.connection ?? 'unknown'}`,
           toggle: () => {
             if (obs.state?.connection === 'connected') {
               if (window.confirm('Disconnect Presenter from OBS? Streaming and recording in OBS will continue.')) void obs.run(() => window.presenter.disconnectObs());
             } else setObsPopup(!obsPopup);
+            return false;
           } }}
         obsPopover={obsPopup && obs.state && <div className="header-popover" ref={obsPopupRef}><div className="panel-header"><strong>OBS connection</strong>
           <button type="button" className="icon-button" aria-label="Close OBS connection" onClick={() => setObsPopup(false)}>×</button></div>
           {obs.error && <p className="error" role="alert">{obs.error}</p>}
           <Connection state={obs.state} run={obs.run} busy={obs.busy} /></div>}
         chat={{ on: Boolean(chat.status?.running), disabled: !chat.status || chat.busy, error: Boolean(chat.error || chat.status?.error),
-          label: `Chat ${chat.status ? chat.status.running ? 'on · turn off' : 'off · turn on' : 'status unknown'}`,
-          description: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => void toggleChat() }}
+          label: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'} · open`,
+          description: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => { setChatOpen(true); return true; } }}
         requests={(remote?.pending.length ?? 0) + (chat.status?.pending.length ?? 0)}
         openRequests={() => { setRequestNotice(''); navigate('users'); }} openStage={() => navigate('stage')}
         openOutputSettings={() => { setOutputOpen(true); setMenuOpen(false); }} />
@@ -424,7 +427,7 @@ export function App() {
         {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')}
           openAnnouncements={() => navigate('announcements')} openMedia={() => navigate('media')} openStage={() => navigate('stage')}
           openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} openObs={() => navigate('obs')}
-          openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} openChat={() => navigate('users')}
+          openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} openChat={() => setChatOpen(true)}
           openDevices={() => navigate('users')} openSettings={() => navigate('settings')} />}
         {page === 'stage' && <StagePage displays={displays} projectorDisplayId={projection?.displayId ?? null} openControls={() => setStageOpen(true)} />}
         <div className="bible-page" hidden={page !== 'bible'}>
@@ -455,7 +458,8 @@ export function App() {
         error={displayError} refresh={refreshDisplays} projection={projection} remoteRunning={remoteRunning}
         onClose={() => setStartOpen(false)} onStarted={accept} />}
       {(page === 'bible' || page === 'songs') && <ObsQuick onOpenChange={setObsQuickOpen} />}
-      <FloatingChat chat={chat} obsOpen={obsQuickOpen} />
+      <FloatingChat chat={chat} obsOpen={obsQuickOpen} list={chatOpen} setList={setChatOpen} toggle={() => void toggleChat()}
+        manage={() => { setChatOpen(false); navigate('users'); }} />
       <StagePanel open={stageOpen} setOpen={setStageOpen} />
       <Shortcuts invoke={shortcut} />
     </div>

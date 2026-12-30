@@ -278,8 +278,9 @@ monitor, phone, projector, Wi-Fi network or OBS installation.
 Open **User Management** from the navigation menu. Set a Chat code different
 from the Remote code, choose a local IPv4 address and turn Chat on. Share its
 link or QR address and the code separately. Approve or deny requests on the
-Presenter laptop. **Controls** in the header turns Remote and Chat on or off,
-opens the OBS connection or disconnects Presenter from OBS, and shows pending
+Presenter laptop. **Controls** in the header turns Remote on or off, opens the
+chat box (which turns Chat on or off and lists the groups), opens the OBS
+connection or disconnects Presenter from OBS, and shows pending
 requests.
 Disconnecting OBS control does not stop OBS streaming or recording. Stopping
 Remote also disconnects its OBS browser outputs and Projector Mirror.
@@ -358,6 +359,7 @@ Older Presenter builds cannot read the saved v2 file. Back up
 need to roll back.
 Reference sizing is independent of verse size and only shrinks when needed
 to fit on one line; a reduced-reference warning appears in the source title.
+**Bible reference / song label size** sets the largest size for each output.
 Blank, Stop and media hide the lower-third output.
 After upgrading, send a Bible verse Live again if an older restored snapshot
 does not contain both translations.

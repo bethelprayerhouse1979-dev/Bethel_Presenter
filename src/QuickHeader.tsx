@@ -36,7 +36,9 @@ const shortLabels: Partial<Record<ServiceSlot, string>> = {
   announcement: 'Announcements', monthlyPromise: 'Monthly', yearlyPromise: 'Yearly', specialNotice: 'Notice',
 };
 
-export interface ServiceStatus { label: string; on: boolean; disabled: boolean; error: boolean; description: string; toggle: () => void }
+export interface ServiceStatus { label: string; on: boolean; disabled: boolean; error: boolean; description: string;
+  /** Resolves true when it opened something the Controls panel would cover. */
+  toggle: () => boolean | Promise<boolean> }
 
 function Tile({ icon, label, name, count, pressed, warn, error, disabled, title, onClick }: {
   icon: keyof typeof paths; label: string; name?: string; count?: number; pressed?: boolean; warn?: boolean; error?: boolean;
@@ -92,6 +94,7 @@ export function QuickHeader(props: {
     void props.perform(() => window.presenter.stopProjection());
   }
   function run(action: () => void) { action(); if (!pinned) setOpen(false); }
+  async function toggle(service: ServiceStatus) { if (await service.toggle() && !pinned) setOpen(false); }
 
   const dots = [remote, obs, chat];
 
@@ -149,11 +152,11 @@ export function QuickHeader(props: {
       <div className="qs-row" role="group" aria-label="Connections and output">
         <div className="qs-tiles">
           <Tile icon="remote" label="Remote" name={remote.label} title={remote.description} pressed={remote.on} error={remote.error}
-            disabled={remote.disabled} onClick={remote.toggle} />
+            disabled={remote.disabled} onClick={() => void toggle(remote)} />
           <Tile icon="obs" label={obs.lost ? 'OBS reconnecting' : 'OBS'} name={obs.label} title={obs.description} warn={obs.lost}
-            pressed={obs.on} error={obs.error} disabled={obs.disabled} onClick={obs.toggle} />
+            pressed={obs.on} error={obs.error} disabled={obs.disabled} onClick={() => void toggle(obs)} />
           <Tile icon="chat" label="Chat" name={chat.label} title={chat.description} pressed={chat.on} error={chat.error}
-            disabled={chat.disabled} onClick={chat.toggle} />
+            disabled={chat.disabled} onClick={() => void toggle(chat)} />
           <Tile icon="requests" label="Requests" name={`Access requests · ${props.requests} pending`} count={props.requests} onClick={() => run(props.openRequests)} />
           <Tile icon="stage" label="Stage view" onClick={() => run(props.openStage)} />
           <Tile icon="output" label="Output settings" onClick={() => run(props.openOutputSettings)} />

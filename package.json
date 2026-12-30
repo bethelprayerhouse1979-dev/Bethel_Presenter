@@ -12,7 +12,7 @@
     "build": "npm run typecheck && vite build && vite build -c vite.obs.config.mts && tsc -p tsconfig.electron.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test --test-concurrency=1 tests\\app.test.cjs tests\\song-sync.test.cjs tests\\song-atomic-write.test.cjs tests\\song-evidence.test.cjs tests\\song-v2-vectors.test.cjs tests\\media-sync.test.cjs tests\\media-atomic-write.test.cjs tests\\remote-qr.test.cjs tests\\obs-control.test.cjs tests\\obs-remote.test.cjs tests\\chat.test.cjs tests\\stage.test.cjs tests\\announcements.test.cjs tests\\announcement-slides.test.cjs tests\\home-icons.test.cjs tests\\regressions.test.cjs tests\\regressions-ui.test.cjs",
+    "test": "npm run build && node --test --test-concurrency=1 tests\\app.test.cjs tests\\song-sync.test.cjs tests\\song-atomic-write.test.cjs tests\\song-evidence.test.cjs tests\\song-v2-vectors.test.cjs tests\\media-sync.test.cjs tests\\media-atomic-write.test.cjs tests\\remote-qr.test.cjs tests\\obs-control.test.cjs tests\\obs-remote.test.cjs tests\\chat.test.cjs tests\\stage.test.cjs tests\\announcements.test.cjs tests\\announcement-slides.test.cjs tests\\home-icons.test.cjs tests\\chat-box.test.cjs tests\\regressions.test.cjs tests\\regressions-ui.test.cjs",
     "package:windows": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {

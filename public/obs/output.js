@@ -140,8 +140,10 @@
       get('lines').classList.toggle('side-by-side', config.layout === 'side-by-side' && Boolean(result.secondary));
       await document.fonts.ready;
       const minimum = Math.min(1.1, Math.max(0.05, 100 / get('output').clientWidth));
-      let referenceSize = 1.1;
-      if (result.reference) referenceSize = fitText(get('reference'), 1.1, minimum, text.clientHeight);
+      const referenceMax = config.referenceSize || 1.1;
+      let referenceSize = referenceMax;
+      if (result.reference) referenceSize = fitText(get('reference'), referenceMax, Math.min(referenceMax, minimum), text.clientHeight);
+      const referenceReduced = referenceSize < referenceMax - 0.01;
       const sizes = ['primary', 'secondary'].filter((name) => !get(`${name}-slot`).hidden)
         .map((name) => fitText(get(name), config.size, Math.min(config.size, minimum), get(`${name}-slot`).clientHeight));
       if (!referenceSize || sizes.some((size) => !size)) {
@@ -154,8 +156,8 @@
       const tooSmall = sizes.some((size) => size < 1.2) || referenceSize < 0.6;
       report(tooSmall ? 'small' : 'ok');
       warning(tooSmall ? 'OBS text is very small. Check readability or use a larger output area.' : '');
-      document.title = tooSmall ? `OBS output · text very small${referenceSize < 1.09 ? ' · reference reduced to fit' : ''}` :
-        referenceSize < 1.09 ? 'OBS output · reference reduced to fit' : 'Bethel Presenter OBS output';
+      document.title = tooSmall ? `OBS output · text very small${referenceReduced ? ' · reference reduced to fit' : ''}` :
+        referenceReduced ? 'OBS output · reference reduced to fit' : 'Bethel Presenter OBS output';
     } catch (error) {
       showMedia(null);
       get('announcement').hidden = true;
