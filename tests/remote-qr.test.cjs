@@ -21,3 +21,11 @@ test('rejects credentials, non-remote paths and malformed addresses', () => {
     'not a URL',
   ]) assert.throws(() => remoteQrMatrix(address), /address|URL/i);
 });
+
+test('encodes only the explicit Chat endpoint when requested', () => {
+  const matrix = remoteQrMatrix('http://192.168.1.25:47837/chat', 'chat');
+  assert.equal(matrix.length, 29);
+  assert.throws(() => remoteQrMatrix('http://192.168.1.25:47837/chat'), /address/i);
+  assert.throws(() => remoteQrMatrix('http://192.168.1.25:47837/chat?code=secret', 'chat'), /address/i);
+  assert.throws(() => remoteQrMatrix('http://192.168.1.25:47836/remote', 'chat'), /address/i);
+});

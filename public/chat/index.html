@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bethel Presenter · Chat</title>
+  <link rel="stylesheet" href="/chat/chat.css">
+  <script src="/chat/chat.js" defer></script>
+</head>
+<body>
+  <header><div><strong>Bethel Prayer House</strong><small>PRESENTER · CHAT</small></div><span id="connection">CONNECTING</span></header>
+  <main>
+    <p class="warning">Local HTTP is not encrypted. Use a restricted staff-only network. Messages are not private from someone monitoring that network.</p>
+    <section id="pairing" hidden>
+      <h1>Connect to Chat</h1>
+      <p>Enter the separate chat code. The Presenter operator must approve this browser.</p>
+      <form id="connect-form">
+        <label>Device name<input id="device-name" type="text" maxlength="80" autocomplete="off" required></label>
+        <label>Chat code<input id="chat-code" type="password" maxlength="128" autocomplete="off" required></label>
+        <button id="connect" type="submit">Request access</button>
+      </form>
+    </section>
+    <section id="waiting" hidden><h1>Waiting for approval</h1><p>Ask the operator to approve this device in User Management.</p></section>
+    <section id="approved" hidden>
+      <div class="heading"><button type="button" class="secondary" id="back" hidden>‹ Chats</button><h1 id="title">Chats</h1></div>
+      <p class="note">Messages stay only while Presenter remains open. This page must be open to show alerts.</p>
+      <button type="button" id="notice" class="notice" hidden></button>
+      <div id="groups" class="groups"></div>
+      <section id="conversation" hidden aria-labelledby="title">
+        <ol id="messages" class="messages" aria-label="Messages" tabindex="0"></ol>
+        <p id="send-status" role="status" aria-live="polite"></p>
+        <div id="quick" class="quick" role="group" aria-label="Quick messages"></div>
+        <form id="send-form" class="send-form"><input id="text" maxlength="500" autocomplete="off" enterkeyhint="send" aria-label="Message" placeholder="Message"><button id="send" type="submit">Send</button></form>
+      </section>
+      <p class="note">To link an already approved Remote, open Remote in this same browser and choose “Link approved Chat”. The permissions remain separate.</p>
+    </section>
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

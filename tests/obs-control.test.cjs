@@ -83,6 +83,86 @@ describe('OBS control', { concurrency: true }, () => {
     await assert.rejects(control.obsAction({ kind: 'transition' }), /Turn on Studio Mode/);
   });
 
+  test('checks the actual Studio Mode before switching a scene', async (t) => {
+    const obs = await fakeObs(t);
+    const control = presenter(t);
+    await control.connectObs(connection(obs));
+    obs.studio = true;
+    obs.preview = 'Welcome';
+    await assert.rejects(control.obsAction({ kind: 'scene', target: 'program', scene: 'Sermon' }), /Studio Mode changed/);
+    assert.equal(obs.program, 'Welcome');
+    assert.equal(obs.requests.some((item) => item.type === 'SetCurrentProgramScene'), false);
+  });
+
+  test('restarts visible Preview inputs, skipping nested and hidden Live references', async (t) => {
+    const obs = await fakeObs(t);
+    obs.studio = true; obs.preview = 'Sermon';
+    obs.scenes.push('Nested Live');
+    obs.items.Welcome = [['Nested Live', false]];
+    obs.items['Nested Live'] = [['Shared video', false], ['Shared browser', true]];
+    obs.items.Sermon = [['Preview group', true], ['Hidden video', false], ['Camera', true]];
+    obs.groups['Preview group'] = [['Shared video', true], ['Shared browser', true], ['Preview video', true],
+      ['Preview browser', true], ['Preview video', true], ['Hidden group video', false]];
+    Object.assign(obs.inputKinds, { 'Shared video': 'ffmpeg_source', 'Shared browser': 'browser_source',
+      'Preview video': 'ffmpeg_source', 'Preview browser': 'browser_source', 'Hidden video': 'ffmpeg_source',
+      'Hidden group video': 'vlc_source' });
+    const control = presenter(t);
+    await control.connectObs(connection(obs));
+    const result = await control.restartObsPreview('Sermon');
+    assert.deepEqual(result.restarted, ['Preview video', 'Preview browser']);
+    assert.deepEqual(result.skippedShared, ['Shared video', 'Shared browser']);
+    assert.deepEqual(result.unsupported, ['Camera']);
+    assert.deepEqual(result.failed, []);
+    assert.equal(result.stopped, null);
+    const actions = obs.requests.filter((item) => item.type === 'TriggerMediaInputAction' || item.type === 'PressInputPropertiesButton');
+    assert.deepEqual(actions, [
+      { type: 'TriggerMediaInputAction', data: { inputName: 'Preview video', mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' } },
+      { type: 'PressInputPropertiesButton', data: { inputName: 'Preview browser', propertyName: 'refreshnocache' } },
+    ]);
+    assert.equal(obs.program, 'Welcome');
+    assert.equal(obs.requests.some((item) => item.type === 'TriggerStudioModeTransition'), false);
+  });
+
+  test('reports partial source failures and refuses unsafe or stale Preview checks', async (t) => {
+    const obs = await fakeObs(t);
+    obs.studio = true; obs.preview = 'Sermon';
+    obs.items.Sermon = [['Video A', true], ['Video B', true]];
+    Object.assign(obs.inputKinds, { 'Video A': 'ffmpeg_source', 'Video B': 'vlc_source' });
+    obs.rejectSources.add('Video A');
+    const control = presenter(t);
+    await control.connectObs(connection(obs));
+    const result = await control.restartObsPreview('Sermon');
+    assert.deepEqual(result.restarted, ['Video B']);
+    assert.match(result.failed[0].reason, /Fictional refusal/);
+    assert.equal(result.failed[0].name, 'Video A');
+    const before = obs.requests.filter((item) => item.type === 'TriggerMediaInputAction').length;
+    await assert.rejects(control.restartObsPreview('Closing'), /Preview scene changed/);
+    obs.rejectNext = 'GetSceneItemList';
+    await assert.rejects(control.restartObsPreview('Sermon'), /Fictional refusal/);
+    obs.studio = false;
+    await assert.rejects(control.restartObsPreview('Sermon'), /Studio Mode/);
+    assert.equal(obs.requests.filter((item) => item.type === 'TriggerMediaInputAction').length, before);
+  });
+
+  test('stops after partial work if OBS changes the Preview scene', async (t) => {
+    const obs = await fakeObs(t);
+    obs.studio = true; obs.preview = 'Sermon';
+    obs.items.Sermon = [['Video A', true], ['Video B', true]];
+    Object.assign(obs.inputKinds, { 'Video A': 'ffmpeg_source', 'Video B': 'ffmpeg_source' });
+    const control = presenter(t);
+    await control.connectObs(connection(obs));
+    obs.afterRequest = (type) => {
+      if (type !== 'TriggerMediaInputAction') return;
+      obs.afterRequest = null;
+      obs.preview = 'Closing';
+      obs.event('CurrentPreviewSceneChanged', { sceneName: 'Closing' });
+    };
+    const result = await control.restartObsPreview('Sermon');
+    assert.deepEqual(result.restarted, ['Video A']);
+    assert.match(result.stopped, /Preview scene changed/);
+    assert.equal(obs.requests.filter((item) => item.type === 'TriggerMediaInputAction').length, 1);
+  });
+
   test('controls outputs, audio, sources and transitions and follows changes made in OBS', async (t) => {
     const obs = await fakeObs(t);
     const control = presenter(t);
@@ -210,11 +290,22 @@ describe('OBS control', { concurrency: true }, () => {
   test('finds OBS but ignores other services on the port', async (t) => {
     const obs = await fakeObs(t, { password: 'fictional-secret' });
     const control = presenter(t);
-    assert.deepEqual(await control.findObs(obs.port, ['127.0.0.1']), [{ host: '127.0.0.1', port: obs.port, obsVersion: '32.0.0', needsPassword: true }]);
+    assert.deepEqual((await control.findObs(obs.port, ['127.0.0.1'])).found, [{ host: '127.0.0.1', port: obs.port, obsVersion: '32.0.0', needsPassword: true }]);
     const web = http.createServer((_request, response) => response.end('not OBS'));
     await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
     t.after(() => web.close());
-    assert.deepEqual(await control.findObs(web.address().port, ['127.0.0.1']), []);
+    assert.deepEqual((await control.findObs(web.address().port, ['127.0.0.1'])).found, []);
+    const config = path.join(control.userData, 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json');
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, JSON.stringify({ server_port: obs.port, server_password: 'private-test-value' }));
+    const discovered = await control.findObs(web.address().port, ['127.0.0.1']);
+    assert.deepEqual(discovered.found, [{ host: '127.0.0.1', port: obs.port, obsVersion: '32.0.0', needsPassword: true }]);
+    assert.doesNotMatch(discovered.localNotice, /private-test-value/);
+    const secondObs = await fakeObs(t);
+    const both = await control.findObs(secondObs.port, ['127.0.0.1']);
+    assert.deepEqual(new Set(both.found.map((item) => item.port)), new Set([obs.port, secondObs.port]));
+    fs.writeFileSync(config, '{invalid json');
+    assert.match((await control.findObs(web.address().port, ['127.0.0.1'])).localNotice, /invalid/);
     await assert.rejects(control.connectObs(connection(web.address(), {})), /Could not reach OBS/);
     await assert.rejects(control.findObs('4455', ['127.0.0.1']), /port/);
   });

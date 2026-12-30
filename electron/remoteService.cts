@@ -1,28 +1,34 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { networkInterfaces } from 'node:os';
 import fs = require('node:fs/promises');
 import path = require('node:path');
 import type { ProjectionState, RecentBibleReference, RemoteCommand, RemotePending, RemoteStatus } from '../shared/display';
 import { songContent } from '../shared/songs';
 import { getBibleChapters, getBibleLibrary, getBibleVerses } from './bible.cjs';
 import { getSongs } from './songs.cjs';
-import { approveRemoteDevice, remoteDevice, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
-import { ChatBusyError, chatForPhone, phonesDisconnected, sendFromPhone } from './remoteChat.cjs';
+import { approveRemoteDevice, remoteDeviceForToken, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
+import { localAddresses } from './localNetwork.cjs';
+import { linkRemoteOnThisBrowser } from './chatService.cjs';
 import { getObsSettings, readObsArtwork } from './obs.cjs';
-import { stageSnapshot, waitForStage, wakeStage } from './stage.cjs';
+import { resolveAnnouncementAsset } from './announcements.cjs';
+import { getMediaLibrary, mediaFile } from './media.cjs';
 import { isObsSlot } from '../shared/obs';
+import type { ObsRenderStatus } from '../shared/obs';
+import { stageSnapshot, waitForStage, wakeStage } from './stage.cjs';
 
 const port = 47836;
 const pendingLifetime = 5 * 60_000;
 const pending = new Map<string, RemotePending & { tokenHash: string; generation: string; expires: number }>();
 const attempts = new Map<string, { count: number; until: number }>();
 const mirrorClients = new Map<string, { lastSeen: number; ok: boolean }>();
+const obsReports = new Map<string, { lastSeen: number; status: Exclude<ObsRenderStatus, 'none'> }>();
 let server: Server | null = null;
 let boundAddress: string | null = null;
 let transition = false;
-let stageRequests = 0;
 let serviceError: string | null = null;
+let stageRequests = 0;
 let notify: () => void = () => {};
 let getProjection: () => ProjectionState;
 let getRecent: () => RecentBibleReference[];
@@ -31,18 +37,19 @@ let mirrorFrame: () => Promise<Buffer | null>;
 
 export class RemoteActionError extends Error {}
 
-export function remoteAddresses(): string[] {
-  const found = new Set<string>();
-  for (const entries of Object.values(networkInterfaces())) {
-    for (const entry of entries ?? []) {
-      if (entry.family !== 'IPv4' || entry.internal) continue;
-      const octets = entry.address.split('.').map(Number);
-      if (octets.length !== 4) continue;
-      if (octets[0] === 10 || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
-          (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254)) found.add(entry.address);
-    }
+export function getObsRenderStatus(slot: unknown): ObsRenderStatus {
+  if (!isObsSlot(slot)) throw new Error('Select a valid OBS output.');
+  const rank: Record<ObsRenderStatus, number> = { none: 0, inactive: 1, ok: 2, small: 3, overflow: 4, error: 5 };
+  let worst: ObsRenderStatus = 'none';
+  for (const [key, report] of obsReports) {
+    if (Date.now() - report.lastSeen > 10_000) { obsReports.delete(key); continue; }
+    if (key.startsWith(`${slot}:`) && rank[report.status] > rank[worst]) worst = report.status;
   }
-  return [...found].sort().concat('127.0.0.1');
+  return worst;
+}
+
+export function remoteAddresses(): string[] {
+  return localAddresses();
 }
 
 function prune(): void {
@@ -55,12 +62,10 @@ function prune(): void {
   if (changed) notify();
 }
 
-export function remoteRunning(): boolean { return server !== null && boundAddress !== null; }
-
 export async function remoteStatus(): Promise<RemoteStatus> {
   prune();
   return {
-    running: remoteRunning(),
+    running: server !== null && boundAddress !== null,
     address: boundAddress,
     url: boundAddress ? `http://${boundAddress}:${port}/remote` : null,
     addresses: remoteAddresses(),
@@ -87,7 +92,7 @@ function headers(response: ServerResponse): void {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Referrer-Policy', 'no-referrer');
-  response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 }
 
 function json(response: ServerResponse, status: number, value: unknown): void {
@@ -141,14 +146,39 @@ function parseCommand(value: unknown): RemoteCommand | null {
   return null;
 }
 
+// The media Lower third C may show: only a Live service shortcut, and only when that option is on.
+async function lowerThirdMedia(state: ProjectionState) {
+  if (state.status !== 'live' || !state.media || !(await getObsSettings()).outputs.C1.serviceMedia) return null;
+  return Object.values(getMediaLibrary().assignments).includes(state.media.id) ? state.media : null;
+}
+
+async function sendMedia(request: IncomingMessage, response: ServerResponse, id: string): Promise<void> {
+  const file = mediaFile(id);
+  const { size } = await fs.stat(file);
+  const extension = path.extname(file).toLowerCase();
+  let start = 0, end = size - 1;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end) { response.writeHead(416, { 'Content-Range': `bytes */${size}` }); response.end(); return; }
+    response.statusCode = 206;
+    response.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+  }
+  response.setHeader('Content-Type', extension === '.mp4' ? 'video/mp4' : extension === '.png' ? 'image/png' : 'image/jpeg');
+  response.setHeader('Content-Length', end - start + 1);
+  response.setHeader('Accept-Ranges', 'bytes');
+  response.setHeader('Cache-Control', 'private, max-age=3600');
+  // A browser source closing or seeking mid-download is normal.
+  await pipeline(createReadStream(file, { start, end }), response).catch(() => undefined);
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   headers(response);
   const address = boundAddress;
   const activeServer = server;
   if (!address || request.headers.host !== `${address}:${port}`) { json(response, 403, { error: 'Invalid address.' }); return; }
-  const target = `http://${address}:${port}${request.url ?? '/'}`;
-  if (!request.url?.startsWith('/') || !URL.canParse(target)) { json(response, 400, { error: 'Invalid request.' }); return; }
-  const url = new URL(target);
+  const url = new URL(request.url ?? '/', `http://${address}:${port}`);
   const pathname = url.pathname;
   if (request.method === 'GET' && (pathname === '/mirror' || pathname === '/mirror/' ||
       pathname === '/mirror-monitor' || pathname === '/mirror/mirror.js' || pathname === '/mirror/mirror.css' ||
@@ -188,14 +218,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     for (const [id, info] of mirrorClients) if (now - info.lastSeen > 120_000) mirrorClients.delete(id);
     json(response, 200, [...mirrorClients.values()].map((info) => ({ active: info.ok && now - info.lastSeen <= 5000 }))); return;
   }
-  if (request.method === 'GET' && (pathname === '/stageview' || pathname === '/stageview/stage.js' || pathname === '/stageview/stage.css')) {
-    const file = pathname === '/stageview' ? 'stageview.html' : pathname.slice(1);
-    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', file));
-    response.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' :
-      file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
-    response.end(contents); return;
-  }
-  if (request.method === 'GET' && pathname === '/stageview/') { response.writeHead(302, { Location: '/stageview' }); response.end(); return; }
   const obsAliases: Record<string, string> = { a: 'A1', b: 'B1', c: 'C1', d: 'D1', e: 'E1', g: 'G1' };
   const obsPath = pathname.slice(1).replace(/\.html$/i, '').toLowerCase();
   const obsSlot = obsAliases[obsPath] ?? obsPath.toUpperCase();
@@ -203,16 +225,27 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'obs', 'index.html'));
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); response.end(contents); return;
   }
-  if (request.method === 'GET' && (pathname === '/obs/output.js' || pathname === '/obs/output.css')) {
-    const file = pathname.endsWith('.js') ? 'output.js' : 'output.css';
+  if (request.method === 'GET' && ['/obs/output.js', '/obs/output.css', '/obs/announcement.js', '/obs/announcement.css', '/obs/Inter-Variable.ttf',   '/obs/BalooThambi2-Variable.ttf', '/obs/announcement-arch.png'].includes(pathname)) {
+    const file = pathname.slice('/obs/'.length);
     const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', 'obs', file));
-    response.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
+      response.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.png') ? 'image/png' : 'font/ttf' });
     response.end(contents); return;
   }
+  if (request.method === 'GET' && pathname.startsWith('/obs/announcement-image/')) {
+    // Only images of the announcement that is Live right now are reachable over the network.
+    const digest = pathname.slice('/obs/announcement-image/'.length), state = getProjection();
+    const asset = state.status === 'live' && state.announcement?.slides.some((slide) => slide.imageDigest === digest)
+      ? await resolveAnnouncementAsset(digest) : null;
+    if (!asset) { json(response, 404, { error: 'Announcement image is not Live.' }); return; }
+    response.writeHead(200, { 'Content-Type': asset.contentType }); response.end(await fs.readFile(asset.path)); return;
+  }
+  if (request.method === 'GET' && pathname.startsWith('/obs/media/')) {
+    const media = await lowerThirdMedia(getProjection());
+    if (!media || media.id !== pathname.slice('/obs/media/'.length)) { json(response, 404, { error: 'Media is not Live on Lower third C.' }); return; }
+    await sendMedia(request, response, media.id); return;
+  }
   if (request.method === 'GET' && pathname.startsWith('/obs/art/')) {
-    let contents: Buffer;
-    try { contents = await readObsArtwork(pathname.slice('/obs/art/'.length)); }
-    catch { json(response, 404, { error: 'The OBS artwork is unavailable.' }); return; }
+    const contents = await readObsArtwork(pathname.slice('/obs/art/'.length));
     response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(contents); return;
   }
   if (request.method === 'GET' && pathname === '/obs/api') {
@@ -225,6 +258,19 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const config = settings.outputs[slot];
     const state = getProjection();
     let primary: string | null = null, secondary: string | null = null, reference: string | null = null;
+    const media = slot === 'C1' ? await lowerThirdMedia(state) : null;
+    if (media) {
+      json(response, 200, { revision: settings.revision, config, visible: true, primary, secondary, reference,
+        media: { id: media.id, type: media.type, loop: media.loop, playback: state.playbackId } });
+      return;
+    }
+    if (state.status === 'live' && state.announcement) {
+      // Lower third C carries the whole announcement page; every other lower third stays clear.
+      const { slides, index, design, branchName } = state.announcement;
+      const announcement = slot === 'C1' ? { slide: slides[index], design, branchName, index, total: slides.length } : null;
+      json(response, 200, { revision: settings.revision, config, visible: Boolean(announcement), primary, secondary, reference, announcement });
+      return;
+    }
     if (state.status === 'live' && state.bible?.translations) {
       const translations = state.bible.translations;
       primary = config.bibleLanguage !== 'secondary' ? translations.primary.text : null;
@@ -235,15 +281,27 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
         config.bibleLanguage !== 'secondary' ? translations.primary.reference : null,
         config.bibleLanguage !== 'primary' ? translations.secondary.reference : null,
       ].filter(Boolean).join(' / ');
-    } else if (state.status === 'live' && !state.bible && !state.media) primary = state.song?.slides[state.song.index]?.text ?? state.text;
+    } else if (state.status === 'live' && !state.bible && !state.media) {
+      primary = state.song?.slides[state.song.index]?.text ?? state.text;
+      if (config.songLabel && state.song) reference = state.song.slides[state.song.index]?.label || null;
+    }
     json(response, 200, { revision: settings.revision, config, visible: Boolean(primary || secondary), primary, secondary, reference });
     return;
   }
   const fonts: Record<string, RegExp> = {
     '/remote/inter.ttf': /^Inter-Variable-[A-Za-z0-9_-]+\.ttf$/,
     '/remote/baloo.ttf': /^BalooThambi2-Variable-[A-Za-z0-9_-]+\.ttf$/,
+    '/remote/baloo-classic.ttf': /^BalooThambi-Regular-[A-Za-z0-9_-]+\.ttf$/,
     '/remote/tamil.ttf': /^NotoSansTamil-Variable-[A-Za-z0-9_-]+\.ttf$/,
   };
+  if (request.method === 'GET' && (pathname === '/stageview' || pathname === '/stageview/stage.js' || pathname === '/stageview/stage.css')) {
+    const file = pathname === '/stageview' ? 'stageview.html' : pathname.slice(1);
+    const contents = await fs.readFile(path.join(__dirname, '..', '..', 'dist', file));
+    response.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' :
+      file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
+    response.end(contents); return;
+  }
+  if (request.method === 'GET' && pathname === '/stageview/') { response.writeHead(302, { Location: '/stageview' }); response.end(); return; }
   if (request.method === 'GET' && pathname && (pathname in fonts || pathname === '/remote/logo.png')) {
     const assets = path.join(__dirname, '..', '..', 'dist', 'assets');
     let file = 'logo.png';
@@ -266,6 +324,46 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (request.method === 'POST' && request.headers.origin !== `http://${address}:${port}`) {
     json(response, 403, { error: 'Invalid request origin.' }); return;
+  }
+  if (request.method === 'POST' && pathname === '/remote/api/link-chat') {
+    const token = cookieToken(request);
+    const device = token ? await remoteDeviceForToken(tokenHash(token)) : null;
+    if (!device || server !== activeServer) { json(response, 403, { error: 'Remote access is not approved.' }); return; }
+    try { await linkRemoteOnThisBrowser(request, device.id); }
+    catch (error) { json(response, 409, { error: error instanceof Error ? error.message : 'Could not link this device.' }); return; }
+    json(response, 200, { linked: true }); return;
+  }
+  if (request.method === 'POST' && pathname === '/obs/status') {
+    const slot = url.searchParams.get('slot');
+    if (!exactQuery(url.searchParams, ['slot']) || !isObsSlot(slot)) { json(response, 400, { error: 'Invalid OBS output.' }); return; }
+    let value: unknown;
+    try { value = await body(request); } catch { json(response, 400, { error: 'Invalid report.' }); return; }
+    if (!isRecord(value) || Object.keys(value).length !== 2 || typeof value.client !== 'string' ||
+        !/^[a-z0-9]{8,32}$/.test(value.client) ||
+        (value.status !== 'inactive' && value.status !== 'ok' && value.status !== 'small' && value.status !== 'overflow' && value.status !== 'error')) {
+      json(response, 400, { error: 'Invalid report.' }); return;
+    }
+    getObsRenderStatus(slot);
+    const key = `${slot}:${value.client}`;
+    if (!obsReports.has(key) && [...obsReports.keys()].filter((entry) => entry.startsWith(`${slot}:`)).length >= 32) {
+      json(response, 429, { error: 'Too many OBS source reports.' }); return;
+    }
+    obsReports.set(key, { lastSeen: Date.now(), status: value.status });
+    json(response, 200, { received: true }); return;
+  }
+  if (request.method === 'GET' && pathname === '/remote/api/stage') {
+    const token = cookieToken(request);
+    const digest = token ? tokenHash(token) : null;
+    if (!digest || !await remoteDeviceRole(digest)) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    const known = url.searchParams.get('known') ?? '';
+    if (!exactQuery(url.searchParams, ['known']) || known.length > 60) { json(response, 400, { error: 'Invalid request.' }); return; }
+    if (stageRequests >= 32) { json(response, 429, { error: 'Too many stage screens.' }); return; }
+    stageRequests += 1;
+    try { if (!response.destroyed) await waitForStage(known, (callback) => { response.once('close', callback); }); }
+    finally { stageRequests -= 1; }
+    if (response.destroyed || server !== activeServer) { response.destroy(); return; }
+    if (!await remoteDeviceRole(digest) || server !== activeServer) { json(response, 403, { error: 'Device is not approved.' }); return; }
+    json(response, 200, stageSnapshot()); return;
   }
   if (request.method === 'POST' && pathname === '/remote/api/present') {
     const token = cookieToken(request);
@@ -292,46 +390,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       if (!response.destroyed) json(response, 409, { error: error.message });
     }
     return;
-  }
-  if (request.method === 'GET' && pathname === '/remote/api/stage') {
-    const token = cookieToken(request);
-    const digest = token ? tokenHash(token) : null;
-    if (!digest || !await remoteDeviceRole(digest)) { json(response, 403, { error: 'Device is not approved.' }); return; }
-    const known = url.searchParams.get('known') ?? '';
-    if (!exactQuery(url.searchParams, ['known']) || known.length > 60) { json(response, 400, { error: 'Invalid request.' }); return; }
-    if (stageRequests >= 32) { json(response, 429, { error: 'Too many stage screens.' }); return; }
-    stageRequests += 1;
-    try { if (!response.destroyed) await waitForStage(known, (callback) => { response.once('close', callback); }); }
-    finally { stageRequests -= 1; }
-    if (response.destroyed || server !== activeServer) { response.destroy(); return; }
-    // Checked again here because access may have been revoked during the wait.
-    if (!await remoteDeviceRole(digest) || server !== activeServer) { json(response, 403, { error: 'Device is not approved.' }); return; }
-    json(response, 200, stageSnapshot()); return;
-  }
-  if (pathname === '/remote/api/chat' && (request.method === 'GET' || request.method === 'POST')) {
-    const token = cookieToken(request);
-    const digest = token ? tokenHash(token) : null;
-    if (!digest || !await remoteDevice(digest)) { json(response, 403, { error: 'Device is not approved.' }); return; }
-    let text: unknown;
-    if (request.method === 'POST') {
-      try {
-        const value = request.headers['content-type']?.toLowerCase().startsWith('application/json') ? await body(request) : null;
-        if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.text !== 'string') throw new Error('Invalid message.');
-        text = value.text;
-      } catch { json(response, 400, { error: 'This message could not be sent. Make it shorter and try again.' }); return; }
-    }
-    const session = url.searchParams.get('session') ?? '';
-    const after = url.searchParams.get('after') ?? '';
-    if (request.method === 'GET' && (!exactQuery(url.searchParams, ['session', 'after']) || session.length > 36 || !/^\d{1,9}$/.test(after))) {
-      json(response, 400, { error: 'Invalid request.' }); return;
-    }
-    // Checked again here because access may have been revoked while the message was arriving.
-    const device = await remoteDevice(digest);
-    if (!device || server !== activeServer) { json(response, 403, { error: 'Device is not approved.' }); return; }
-    if (request.method === 'GET') { json(response, 200, chatForPhone(device, session, Number(after))); return; }
-    try { sendFromPhone(device, text); }
-    catch (error) { json(response, error instanceof ChatBusyError ? 429 : 400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
-    json(response, 200, { sent: true }); return;
   }
   if (request.method === 'POST' && pathname === '/remote/api/connect') {
     prune();
@@ -498,7 +556,7 @@ export async function startRemote(address: unknown, currentProjection: () => Pro
     next.on('error', () => {
       if (server !== next) return;
       serviceError = 'The remote service encountered an error and stopped. Restart it and check the network.';
-      server = null; boundAddress = null; pending.clear(); mirrorClients.clear(); next.closeAllConnections(); next.close(); phonesDisconnected(); notify();
+      server = null; boundAddress = null; pending.clear(); mirrorClients.clear(); obsReports.clear(); next.closeAllConnections(); next.close(); notify();
     });
     notify();
     return await remoteStatus();
@@ -513,11 +571,11 @@ export async function stopRemote(): Promise<RemoteStatus> {
   if (!server) return remoteStatus();
   transition = true;
   const current = server;
-  server = null; boundAddress = null; pending.clear(); attempts.clear(); mirrorClients.clear();
+  server = null; boundAddress = null; pending.clear(); attempts.clear(); mirrorClients.clear(); obsReports.clear();
+  wakeStage();
   try {
     current.closeAllConnections();
     await new Promise<void>((resolve, reject) => current.close((error) => error ? reject(error) : resolve()));
-    phonesDisconnected();
     notify();
     return await remoteStatus();
   } finally { transition = false; }

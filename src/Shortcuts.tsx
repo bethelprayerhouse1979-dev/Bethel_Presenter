@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { serviceLabels, serviceSlots } from '../shared/display';
+import { addedServiceSlots, serviceLabels, serviceSlots } from '../shared/display';
 import type { ServiceSlot } from '../shared/display';
 
 export type ShortcutAction = 'blank' | 'go-live' | 'stop' | 'search' | ServiceSlot;
@@ -50,7 +50,7 @@ function load(): { bindings: Bindings; error: string } {
       }
       bindings[id] = binding;
     }
-    if (actions.some((action) => !(action.id in value))) throw new Error('Incomplete shortcut settings.');
+    if (actions.some((action) => !(action.id in value) && !addedServiceSlots.some((slot) => slot === action.id))) throw new Error('Incomplete shortcut settings.');
     return { bindings, error: '' };
   } catch (reason) {
     return { bindings: Object.fromEntries(actions.map((action) => [action.id, ''])),

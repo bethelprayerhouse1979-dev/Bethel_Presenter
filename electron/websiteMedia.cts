@@ -1,4 +1,4 @@
-import { serviceSlots } from '../shared/display';
+import { addedServiceSlots, serviceSlots } from '../shared/display';
 import type { ServiceSlot } from '../shared/display';
 
 export type WebsiteMedia = {
@@ -10,7 +10,7 @@ type WebsiteSlot = {
   mediaId: string | null; binaryVersion: string | null;
 };
 export type MediaManifest = {
-  format: 'bethel-presenter-media-manifest'; version: 1; branchId: string;
+  format: 'bethel-presenter-media-manifest'; version: 1 | 2 | 3; branchId: string;
   media: WebsiteMedia[]; shortcuts: Record<ServiceSlot, WebsiteSlot>; manifestRevision: string;
 };
 
@@ -24,11 +24,13 @@ const invalid = (): never => { throw new Error('The website media manifest is in
 
 function parseManifest(value: unknown): MediaManifest {
   if (!isRecord(value) || !keys(value, ['format', 'version', 'branchId', 'media', 'shortcuts', 'manifestRevision']) ||
-      value.format !== 'bethel-presenter-media-manifest' || value.version !== 1 ||
+      value.format !== 'bethel-presenter-media-manifest' || (value.version !== 1 && value.version !== 2 && value.version !== 3) ||
       typeof value.branchId !== 'string' || !uuid.test(value.branchId) ||
       typeof value.manifestRevision !== 'string' || !hash.test(value.manifestRevision) ||
-      !Array.isArray(value.media) || !isRecord(value.shortcuts) ||
-      !keys(value.shortcuts, [...serviceSlots])) return invalid();
+      !Array.isArray(value.media) || !isRecord(value.shortcuts)) return invalid();
+  const sent = serviceSlots.filter((slot) => value.version === 3 ||
+    (value.version === 2 ? slot !== 'weddingBanns' : !addedServiceSlots.includes(slot)));
+  if (!keys(value.shortcuts, sent)) return invalid();
   const media: WebsiteMedia[] = [];
   const seen = new Set<string>();
   for (const item of value.media) {
@@ -50,6 +52,10 @@ function parseManifest(value: unknown): MediaManifest {
   }
   const shortcuts = {} as Record<ServiceSlot, WebsiteSlot>;
   for (const slot of serviceSlots) {
+    if (!sent.includes(slot)) {
+      shortcuts[slot] = { state: 'not_managed', revision: null, mediaId: null, binaryVersion: null };
+      continue;
+    }
     const entry = value.shortcuts[slot];
     if (!isRecord(entry) || !keys(entry, ['state', 'revision', 'mediaId', 'binaryVersion'])) return invalid();
     if (entry.state === 'not_managed') {
@@ -65,7 +71,7 @@ function parseManifest(value: unknown): MediaManifest {
       shortcuts[slot] = { state: entry.state, revision: entry.revision, mediaId: entry.mediaId, binaryVersion: entry.binaryVersion };
     } else return invalid();
   }
-  return { format: value.format, version: 1, branchId: value.branchId, media, shortcuts, manifestRevision: value.manifestRevision };
+  return { format: value.format, version: value.version, branchId: value.branchId, media, shortcuts, manifestRevision: value.manifestRevision };
 }
 
 export async function mediaRequest(endpoint: string, key: string, path: string, timeout: number, range?: string): Promise<Response> {
@@ -81,7 +87,13 @@ export async function mediaRequest(endpoint: string, key: string, path: string, 
 }
 
 export async function fetchMediaManifest(endpoint: string, key: string): Promise<MediaManifest> {
-  const response = await mediaRequest(endpoint, key, '/api/presenter/v1/media/manifest', 60_000);
+  const manifest = await requestManifest(endpoint, key, 13);
+  // A website without Wedding Banns answers an unknown slot count with version 1.
+  return manifest.version === 1 ? requestManifest(endpoint, key, 12) : manifest;
+}
+
+async function requestManifest(endpoint: string, key: string, slots: 12 | 13): Promise<MediaManifest> {
+  const response = await mediaRequest(endpoint, key, `/api/presenter/v1/media/manifest?slots=${slots}`, 60_000);
   if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '') || !response.body) return invalid();
   const limit = 16 * 1024 * 1024;
   const declared = response.headers.get('content-length');

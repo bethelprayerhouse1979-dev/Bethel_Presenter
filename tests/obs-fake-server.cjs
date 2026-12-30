@@ -13,7 +13,8 @@ async function startFakeObs({ password = null, port = 0, host = '127.0.0.1' } = 
     transitions: ['Cut', 'Fade'], transition: 'Fade', duration: 300, stream: false, record: false, paused: false, camera: false,
     audio: { 'Pulpit mic': { muted: false, db: -6 }, 'Desktop Audio': { muted: true, db: 0 } }, silentInputs: ['Camera'],
     items: { Welcome: [['Camera', true], ['Lower third', true]], Sermon: [['Camera', true]], Closing: [] },
-    requests: [], frozen: false, rejected: 0, rejectNext: null,
+    groups: {}, inputKinds: { Camera: 'dshow_input', 'Lower third': 'browser_source' },
+    requests: [], frozen: false, rejected: 0, rejectNext: null, rejectSources: new Set(), afterRequest: null,
   };
   const clients = new Set();
   const frame = (opcode, payload) => {
@@ -38,11 +39,15 @@ async function startFakeObs({ password = null, port = 0, host = '127.0.0.1' } = 
     GetRecordStatus: () => ({ outputActive: obs.record, outputPaused: obs.paused, outputTimecode: '00:00:09.000' }),
     GetVirtualCamStatus: () => ({ outputActive: obs.camera }),
     GetStats: () => ({ activeFps: 30, cpuUsage: 4.2, availableDiskSpace: 204800 }),
-    GetInputList: () => ({ inputs: [...Object.keys(obs.audio), ...obs.silentInputs].map((inputName) => ({ inputName })) }),
+    GetInputList: () => ({ inputs: [...new Set([...Object.keys(obs.audio), ...obs.silentInputs, ...Object.keys(obs.inputKinds)])]
+      .map((inputName) => ({ inputName, inputKind: obs.inputKinds[inputName] ?? 'audio_input_capture' })) }),
     GetInputMute: ({ inputName }) => obs.audio[inputName] ? { inputMuted: obs.audio[inputName].muted } : null,
     GetInputVolume: ({ inputName }) => obs.audio[inputName] ? { inputVolumeDb: obs.audio[inputName].db, inputVolumeMul: 1 } : null,
-    GetSceneItemList: ({ sceneName }) => obs.items[sceneName] ? { sceneItems: obs.items[sceneName].map(([sourceName, sceneItemEnabled], index) => ({ sceneItemId: index + 1, sourceName, sceneItemEnabled })) } : null,
+    GetSceneItemList: ({ sceneName }) => obs.items[sceneName] ? { sceneItems: sceneItems(obs.items[sceneName]) } : null,
+    GetGroupSceneItemList: ({ sceneName }) => obs.groups[sceneName] ? { sceneItems: sceneItems(obs.groups[sceneName]) } : null,
     GetSourceScreenshot: () => ({ imageData: picture }),
+    TriggerMediaInputAction: ({ inputName }) => obs.rejectSources.has(inputName) ? null : {},
+    PressInputPropertiesButton: ({ inputName }) => obs.rejectSources.has(inputName) ? null : {},
     SetCurrentProgramScene: ({ sceneName }) => { obs.program = sceneName; event('CurrentProgramSceneChanged', { sceneName }); return {}; },
     SetCurrentPreviewScene: ({ sceneName }) => { if (!obs.studio) return null; obs.preview = sceneName; event('CurrentPreviewSceneChanged', { sceneName }); return {}; },
     SetStudioModeEnabled: ({ studioModeEnabled }) => { obs.studio = studioModeEnabled; obs.preview = studioModeEnabled ? obs.program : null; event('StudioModeStateChanged', { studioModeEnabled }); return {}; },
@@ -53,6 +58,13 @@ async function startFakeObs({ password = null, port = 0, host = '127.0.0.1' } = 
     SetInputVolume: ({ inputName, inputVolumeDb }) => { obs.audio[inputName].db = inputVolumeDb; event('InputVolumeChanged', { inputName, inputVolumeDb }); return {}; },
     SetSceneItemEnabled: ({ sceneName, sceneItemId, sceneItemEnabled }) => { obs.items[sceneName][sceneItemId - 1][1] = sceneItemEnabled; event('SceneItemEnableStateChanged', { sceneName, sceneItemId, sceneItemEnabled }); return {}; },
   };
+  function sceneItems(items) {
+    return items.map(([sourceName, sceneItemEnabled], index) => ({
+      sceneItemId: index + 1, sourceName, sceneItemEnabled,
+      sourceType: obs.scenes.includes(sourceName) || obs.groups[sourceName] ? 'OBS_SOURCE_TYPE_SCENE' : 'OBS_SOURCE_TYPE_INPUT',
+      ...(obs.groups[sourceName] ? { isGroup: true } : {}),
+    }));
+  }
   const output = (field, type, active) => () => {
     if (obs[field] === active) return null;
     obs[field] = active;
@@ -77,6 +89,7 @@ async function startFakeObs({ password = null, port = 0, host = '127.0.0.1' } = 
     const refused = obs.rejectNext === d.requestType;
     if (refused) obs.rejectNext = null;
     const responseData = refused ? null : actions[d.requestType]?.(d.requestData ?? {}) ?? null;
+    if (obs.afterRequest) obs.afterRequest(d.requestType, d.requestData ?? {});
     send(client, 7, { requestType: d.requestType, requestId: d.requestId,
       requestStatus: responseData ? { result: true, code: 100 } : { result: false, code: 604, comment: 'Fictional refusal.' }, ...(responseData ? { responseData } : {}) });
   }

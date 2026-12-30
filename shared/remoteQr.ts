@@ -35,14 +35,14 @@ function parity(data: number[]): number[] {
   return result;
 }
 
-export function remoteQrMatrix(value: string): boolean[][] {
+export function remoteQrMatrix(value: string, kind: 'remote' | 'chat' = 'remote'): boolean[][] {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error('Remote address is not a valid URL.'); }
   const octets = url.hostname.split('.');
-  if (url.protocol !== 'http:' || url.username || url.password || url.port !== '47836' ||
-      (url.pathname !== '/remote' && url.pathname !== '/stageview') || url.search || url.hash || url.href !== value ||
+  if (url.protocol !== 'http:' || url.username || url.password || url.port !== (kind === 'remote' ? '47836' : '47837') ||
+      url.pathname !== (kind === 'remote' ? '/remote' : '/chat') || url.search || url.hash || url.href !== value ||
       octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
-    throw new Error('QR access supports only the local Presenter remote address.');
+    throw new Error(`QR access supports only the local Presenter ${kind} address.`);
   }
   const bytes = Array.from(new TextEncoder().encode(value));
   if (bytes.length > 53) throw new Error('The remote address is too long for the QR code.');

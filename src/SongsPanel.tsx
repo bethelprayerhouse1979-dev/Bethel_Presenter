@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { MediaLibrary, ProjectionState, SlideAppearance } from '../shared/display';
 import { songContent, songLiveError } from '../shared/songs';
 import type { SongContent, SongLibrary, SongRecord } from '../shared/songs';
@@ -91,7 +90,7 @@ function Splitter({ label, vertical, adjust }: { label: string; vertical: boolea
     }} />;
 }
 
-export function SongsPanel({ projection, active, busy, perform, appearance, mediaLibrary, toolbarTarget, visible: pageVisible, maintenanceRequest = 0 }: {
+export function SongsPanel({ projection, active, busy, perform, appearance, mediaLibrary, visible: pageVisible, maintenanceRequest = 0 }: {
   projection: ProjectionState | null;
   active: boolean;
   busy: boolean;
@@ -99,7 +98,6 @@ export function SongsPanel({ projection, active, busy, perform, appearance, medi
   perform: (action: () => Promise<ProjectionState>) => Promise<boolean>;
   appearance: SlideAppearance;
   mediaLibrary: MediaLibrary | null;
-  toolbarTarget: HTMLElement | null;
   visible: boolean;
 }) {
   const [library, setLibrary] = useState<SongLibrary | null>(null);
@@ -373,12 +371,6 @@ export function SongsPanel({ projection, active, busy, perform, appearance, medi
   }, [maintenanceRequest]);
 
   return <div className="songs-page">
-    {toolbarTarget && pageVisible && createPortal(<div className="song-toolbar" aria-label="Song controls">
-      <button className="button button-outline compact" onClick={() => setManage(true)}>Manage songs</button>
-      <button className="button button-primary compact song-go-live" disabled={!previewSlide || !!liveError || !active || busy || saving || !mediaLibrary || previewUnavailable}
-        onClick={() => { if (song) void goLive(song, selectedSlide); }}>Go Live →</button>
-      <span className="song-go-live-context">{!active ? 'Start output to enable Go Live.' : !previewSlide ? 'Select a song and slide first.' : liveError ? 'Song exceeds the Live slide limit.' : previewUnavailable ? 'Selected background unavailable.' : `Ready: ${selectedSlide + 1} / ${content?.slides.length}`}</span>
-    </div>, toolbarTarget)}
     {previewUnavailable && <div className="song-messages" role="status"><p className="warning">The selected media background is unavailable.</p></div>}
     {(error || notice) && pageVisible && <div className="song-toast"><span role={error ? 'alert' : 'status'}>{error || notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => error ? setError(null) : setNotice(null)}>×</button></div>}
     <div className="song-workspace" ref={workspaceRef} {...paneNavigation}>
@@ -425,6 +417,7 @@ export function SongsPanel({ projection, active, busy, perform, appearance, medi
             {warning(entry) && <button className="song-warning" aria-label={`Warning for ${songTitle(entry)}`} onClick={() => setWarningId(entry.id)}>!</button>}
           </div>) : <p className="muted song-empty">{library ? 'No songs found.' : 'Loading songs…'}</p>}</div>
         </section>
+        <button type="button" className="button button-outline quick-manage-songs" onClick={() => setManage(true)}>Manage songs</button>
       </aside>
       <Splitter label="Resize library and preview" vertical adjust={(delta) => resizeColumns('left', delta)} />
       <section className="song-pane song-preview" tabIndex={-1} aria-label="Song preview" ref={previewRef}>
@@ -441,8 +434,14 @@ export function SongsPanel({ projection, active, busy, perform, appearance, medi
         <Splitter label="Resize preview slide list and output" vertical={false} adjust={(delta) => resizeOutput(previewRef.current, delta)} />
         <div className="song-output"><div className="song-output-heading"><p className="eyebrow">PREVIEW OUTPUT</p><span>{previewSlide && content ? `${selectedSlide + 1} / ${content.slides.length}` : ''}</span></div>
           <Slide className="slide-preview" label="Song preview output" text={previewSlide?.text ?? null} appearance={appearance}
+            songLabel={previewSlide?.label}
             background={background} backgroundColor={backgroundColor} logo={mediaLibrary?.logo}
             onMediaError={() => setError('The preview background could not be displayed. Check the media file.')} /></div>
+        <div className="quick-golive">
+          <button type="button" className="button button-primary song-go-live" disabled={!previewSlide || !!liveError || !active || busy || saving || !mediaLibrary || previewUnavailable}
+            onClick={() => { if (song) void goLive(song, selectedSlide); }}>Go Live →</button>
+          <small className="song-go-live-context">{!active ? 'Start output to enable Go Live.' : !previewSlide ? 'Select a song and slide first.' : liveError ? 'Song exceeds the Live slide limit.' : previewUnavailable ? 'Selected background unavailable.' : `Ready: ${selectedSlide + 1} / ${content?.slides.length}`}</small>
+        </div>
       </section>
       <Splitter label="Resize preview and live" vertical adjust={(delta) => resizeColumns('right', delta)} />
       <section className="song-pane song-live" tabIndex={-1} aria-label="Live song controls" aria-describedby="live-keyboard-help" ref={liveRef}>
@@ -458,6 +457,7 @@ export function SongsPanel({ projection, active, busy, perform, appearance, medi
           <Slide className="slide-preview" label="Live output" text={projection?.status === 'live' ? projection.text : null}
             bible={projection?.status === 'live' ? projection.bible : null} media={projection?.status === 'live' ? projection.media : null}
             appearance={projection?.status === 'live' ? projection.song?.appearance : undefined}
+            songLabel={projection?.status === 'live' ? projection.song?.slides[projection.song.index]?.label : undefined}
             background={projection?.status === 'live' ? projection.background : null}
             backgroundColor={projection?.status === 'live' ? projection.backgroundColor : 'black'}
             logo={projection?.status === 'live' ? projection.logo : undefined} playbackId={projection?.playbackId} /></div>

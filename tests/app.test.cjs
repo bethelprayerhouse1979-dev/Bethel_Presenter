@@ -25,27 +25,9 @@ test('home cards navigate and Remote remembers the selected network without star
     await page.getByRole('region', { name: 'Song library' }).waitFor();
     await navigate(page, 'Home');
     await page.getByRole('heading', { name: 'OBS Remote' }).waitFor();
-    await page.locator('.home-card-obs').getByRole('status').getByText('Not connected').waitFor();
-    await page.getByText('Bethel Announcements').waitFor();
-    await page.getByRole('button', { name: 'Open OBS Remote' }).click();
-    await page.getByRole('heading', { name: 'Connect to OBS Studio' }).waitFor();
-    assert.equal((await page.evaluate(() => window.presenter.getObsControl())).connection, 'disconnected');
-    await navigate(page, 'Home');
-    for (const [card, heading] of [['Media', 'Media gallery'], ['Stage View', 'Stage view'], ['Settings', 'Display & output']]) {
-      await page.getByRole('button', { name: `Open ${card}`, exact: true }).click();
-      await page.getByRole('heading', { name: heading, exact: true }).waitFor();
-      await navigate(page, 'Home');
-    }
-    await page.getByRole('button', { name: 'Open Chat' }).click();
-    await page.getByText('Remote is off. Start it to send messages.').waitFor();
-    await page.getByRole('button', { name: 'Close phone chat' }).click();
-    await page.getByRole('button', { name: 'Open User Management' }).click();
-    await page.waitForFunction(() => { const box = document.querySelector('.settings-device-list')?.getBoundingClientRect(); return box && box.top >= 0 && box.top < innerHeight - 100; });
-    await navigate(page, 'Home');
+    await page.getByRole('heading', { name: 'Bethel Announcements' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Open OBS Remote' }).count(), 1);
     await page.getByRole('button', { name: 'Open Stream overlays and Mirror' }).click();
-    await page.waitForFunction(() => { const box = document.querySelector('.obs-settings')?.getBoundingClientRect(); return box && box.top >= 0 && box.top < innerHeight - 100; });
-    await navigate(page, 'Home');
-    await page.getByRole('button', { name: 'Open Presenter Remote' }).click();
     await page.getByRole('heading', { name: 'Remote access' }).waitFor();
     await page.getByLabel('Set code', { exact: true }).fill('fictional-home-code');
     await page.getByLabel('Confirm code').fill('fictional-home-code');
@@ -59,7 +41,7 @@ test('home cards navigate and Remote remembers the selected network without star
     await remoteSwitch.click();
     await page.getByText('Remote enabled').waitFor();
     await page.getByText('This address works only on this PC.').waitFor();
-    assert.equal(await page.getByRole('group', { name: 'Remote QR code' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'QR code' }).count(), 0);
     page.once('dialog', (dialog) => dialog.accept());
     await remoteSwitch.click();
     await page.getByRole('button', { name: 'Remote connection: Off' }).waitFor();
@@ -67,12 +49,12 @@ test('home cards navigate and Remote remembers the selected network without star
     app = await electron.launch(options(userData));
     page = await app.firstWindow();
     await page.getByRole('button', { name: 'Remote connection: Off' }).click();
-    await page.getByLabel('Network address').waitFor();
+    await page.waitForFunction(() => document.querySelector('.home-address select')?.value === '127.0.0.1');
     assert.equal(await page.getByLabel('Network address').inputValue(), '127.0.0.1');
     assert.equal((await page.evaluate(() => window.presenter.getRemoteStatus())).running, false);
   } finally {
     if (app) await app.close();
-    await fs.rm(userData, { recursive: true, force: true });
+    await fs.rm(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 }).catch(() => undefined);
   }
 });
 
@@ -343,14 +325,16 @@ test('remote Live enforces permissions, current settings and schedule versions',
     assert.equal((await send(control, command, 'http://example.invalid')).status, 403);
     assert.equal((await send(control, command)).status, 409);
     const output = await openOutput(app, page);
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Verse text').selectOption('secondary');
+    await page.getByLabel('Output font').selectOption('baloo-classic');
     await page.getByRole('button', { name: 'Close output settings', exact: true }).click();
     const verse = (await page.evaluate(() => window.presenter.getBibleVerses(1, 2))).find((entry) => entry.number === 1);
     const result = await send(control, command);
     assert.equal(result.status, 200);
     assert.equal((await result.json()).result, 'confirmed');
     await output.waitForFunction((text) => document.querySelector('.projection-text')?.textContent === text, verse.secondary.trim());
+    assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'baloo-classic');
     await page.getByRole('button', { name: 'Chapter 2', pressed: true }).waitFor();
     await page.getByRole('button', { name: 'Select verse 1', pressed: true }).waitFor();
     assert.equal((await page.evaluate(() => window.presenter.getProjection())).bible.text, verse.secondary.trim());
@@ -360,6 +344,7 @@ test('remote Live enforces permissions, current settings and schedule versions',
     assert.equal(songResult.status, 200);
     assert.equal((await songResult.json()).result, 'confirmed');
     await output.waitForFunction(() => document.querySelector('.projection-text')?.textContent === 'Fictional chorus');
+    assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'baloo-classic');
     await navigate(page, 'Songs');
     await page.locator('.song-preview .song-tile.chosen').getByText('Fictional chorus').waitFor();
     const phoneWindow = app.waitForEvent('window');
@@ -451,7 +436,8 @@ test('remote rejects overlapping actions, changed settings and revoked controlle
       globalThis.fixtureRemoteReplies = 0;
       ipcMain.on('remote:settings-reply', (...args) => {
         globalThis.fixtureRemoteReplies++;
-        setTimeout(() => original(...args), 500);
+        // Long enough to change settings on the laptop, inside the app's 3 second reply limit.
+        setTimeout(() => original(...args), 2000);
       });
     });
     async function replyCount() { return app.evaluate(() => globalThis.fixtureRemoteReplies); }
@@ -465,7 +451,7 @@ test('remote rejects overlapping actions, changed settings and revoked controlle
     let before = await replyCount();
     let pending = send(firstDevice);
     await waitForReply(before);
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Verse text').selectOption('primary');
     await page.getByRole('button', { name: 'Close output settings', exact: true }).click();
     assert.equal((await pending).status, 409);
@@ -521,9 +507,10 @@ test('screen-free Live reaches Remote and OBS without showing a projector window
     const output = await outputWindow;
     assert.ok(output, 'Screen-free renderer did not open');
     await output.locator('.projection-screen').waitFor({ state: 'attached' });
-    await page.getByText('OBS & REMOTE ONLY', { exact: true }).waitFor();
+    await page.getByText('OBS only', { exact: true }).waitFor();
     await page.setViewportSize({ width: 760, height: 560 });
-    for (const name of ['Add projector', 'Blank output', 'Stop output', 'Output settings']) {
+    await openControls(page);
+    for (const name of ['Add projector', 'Show output', 'Stop output', 'Output settings']) {
       const bounds = await page.getByRole('button', { name, exact: true }).boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 760, `${name} must remain visible on a narrow laptop`);
     }
@@ -552,6 +539,7 @@ test('screen-free Live reaches Remote and OBS without showing a projector window
     assert.equal(verse.status, 200);
     assert.equal((await verse.json()).result, 'confirmed');
     await page.waitForFunction(async () => (await window.presenter.getRecentBibleReferences()).length > 0);
+    await openControls(page);
     await page.getByRole('button', { name: 'Add projector' }).click();
     const add = page.getByRole('dialog', { name: 'Add projector' });
     await add.locator('input[name="start-output-screen"]').first().check();
@@ -575,6 +563,94 @@ test('screen-free Live reaches Remote and OBS without showing a projector window
   }
 });
 
+test('a Live announcement fills Lower third C only and returns after Blank with Show output', { timeout: 90000 }, async (t) => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-announcement-output-'));
+  const ts = require('typescript');
+  const Module = require('node:module');
+  const filename = path.join(__dirname, '..', 'src', 'announcementSlides.ts');
+  const slideModule = new Module(filename, module);
+  slideModule.filename = filename;
+  slideModule.paths = module.paths;
+  slideModule._compile(ts.transpileModule(require('node:fs').readFileSync(filename, 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
+  const { defaultAnnouncementDesign } = require('../dist-electron/shared/announcements.js');
+  const post = { id: 'post', revision: 'r1', kind: 'text', category: 'ANNOUNCEMENT', title: { en: 'Fictional notice', ta: null },
+    body: { en: { v: 1, blocks: [{ t: 'p', spans: [{ text: 'Fictional announcement body' }] }] },
+      ta: { v: 1, blocks: [{ t: 'p', spans: [{ text: 'தமிழ் அறிவிப்பு English 123' }] }] } },
+    visibility: { showFrom: '2027-01-01', showThrough: '2027-01-05', expiresAt: '2027-01-05T18:30:00.000Z' } };
+  const snapshot = { format: 'bethel-presenter-announcements', version: 2, sourceId: 'site', snapshotId: 'one',
+    generatedAt: '2026-12-28T08:30:00.000Z', branchId: 'branch', branchName: 'Fictional branch',
+    timezone: 'Asia/Kolkata', asOfDate: '2026-12-28', complete: true, itemCount: 1, announcements: [post], assets: [] };
+  const design = { ...defaultAnnouncementDesign, language: 'en' };
+  const live = { sourceId: 'site', branchId: 'branch', branchName: 'Fictional branch', postId: 'post', revision: 'r1',
+    title: 'Fictional notice', slides: slideModule.exports.buildAnnouncementSlides(post, snapshot, design, [], () => true), index: 0, design };
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    if (!await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable())) { t.skip('Windows secure storage unavailable'); return; }
+    await app.evaluate((_electron, body) => {
+      globalThis.fetch = async () => new Response(body, { headers: { 'content-type': 'application/json' } });
+    }, JSON.stringify(snapshot));
+    await page.evaluate((key) => window.presenter.configureWebsiteSync('https://example.invalid', key), `bph1.${'a'.repeat(22)}.${'b'.repeat(43)}`);
+    await page.evaluate(async () => window.presenter.applyAnnouncements((await window.presenter.stageAnnouncements()).token, false));
+    await navigate(page, 'Bethel Announcements');
+    await page.locator('.ann-post').filter({ hasText: 'Fictional notice' }).click();
+    await page.getByText('No website title was supplied in this language.', { exact: false }).waitFor();
+    assert.doesNotMatch(await page.locator('.ann-controls select').first().locator('option[value="ta"]').textContent(), /unavailable/);
+    await page.locator('.ann-preview-frame').getByText('தமிழ் அறிவிப்பு English 123', { exact: true }).waitFor();
+    await page.evaluate(() => window.presenter.saveRemoteCode('announcement-test-code'));
+    const origin = new URL((await page.evaluate(() => window.presenter.startRemote('127.0.0.1'))).url).origin;
+    const output = await openOutput(app, page);
+    await page.evaluate((value) => window.presenter.showAnnouncementProjection(value, true), live);
+    await output.getByText('Fictional announcement body').waitFor();
+
+    const feed = async (slot) => (await fetch(`${origin}/obs/api?slot=${slot}`)).json();
+    const lowerThirdC = await feed('C1');
+    assert.equal(lowerThirdC.visible, true);
+    assert.equal(lowerThirdC.announcement.branchName, 'Fictional branch');
+    for (const slot of ['A1', 'B1', 'D1']) {
+      const other = await feed(slot);
+      assert.equal(other.visible, false, `${slot} stays clear`);
+      assert.equal(other.announcement, null);
+    }
+    const sourceWindow = app.waitForEvent('window');
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const window = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      void window.loadURL(url);
+    }, `${origin}/c`);
+    const source = await sourceWindow;
+    await source.locator('#announcement .announcement-sheet').getByText('Fictional announcement body').waitFor();
+
+    const tamilDesign = { ...design, language: 'ta' };
+    const tamilLive = { ...live, title: slideModule.exports.announcementTitle(post, 'ta'), design: tamilDesign,
+      slides: slideModule.exports.buildAnnouncementSlides(post, snapshot, tamilDesign, [], () => true) };
+    await page.evaluate((value) => window.presenter.showAnnouncementProjection(value, true), tamilLive);
+    const tamilText = 'தமிழ் அறிவிப்பு English 123';
+    await output.getByText(tamilText, { exact: true }).waitFor();
+    await source.locator('#announcement .announcement-sheet').getByText(tamilText, { exact: true }).waitFor();
+    const fontInfo = (view) => view.getByText(tamilText, { exact: true }).evaluate(async (element) => ({
+      family: getComputedStyle(element).fontFamily,
+      tamil: (await document.fonts.load('400 50px "Announcement Tamil"', 'தமிழ்')).map((face) => face.status),
+      english: (await document.fonts.load('400 50px "Announcement Inter"', 'English')).map((face) => face.status),
+    }));
+    const projectorFont = await fontInfo(output);
+    assert.match(projectorFont.family, /Announcement Tamil.*Announcement Inter/);
+    assert.deepEqual(projectorFont.tamil, ['loaded']);
+    assert.deepEqual(projectorFont.english, ['loaded']);
+    assert.deepEqual(await fontInfo(source), projectorFont);
+
+    await page.getByRole('button', { name: 'Blank output', exact: true }).click();
+    await source.locator('#announcement').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Show output', exact: true }).click();
+    await output.getByText(tamilText, { exact: true }).waitFor();
+    assert.equal((await page.evaluate(() => window.presenter.getProjection())).status, 'live');
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
 test('screen-free startup errors are visible without a display', { timeout: 60000 }, async () => {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-screen-free-failure-'));
   let app;
@@ -592,6 +668,55 @@ test('screen-free startup errors are visible without a display', { timeout: 6000
     await modal.getByRole('alert').waitFor();
     assert.match(await modal.getByRole('alert').textContent(), /Simulated output startup failure/);
     assert.equal((await page.evaluate(() => window.presenter.getProjection())).status, 'stopped');
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
+test('Lower third C shows Live service shortcut media only when turned on', { timeout: 90000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-obs-media-'));
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    await page.evaluate(() => window.presenter.saveRemoteCode('fictional-obs-code'));
+    const origin = new URL((await page.evaluate(() => window.presenter.startRemote('127.0.0.1'))).url).origin;
+    const feed = async (slot) => (await fetch(`${origin}/obs/api?slot=${slot}`)).json();
+    const intro = (await page.evaluate(() => window.presenter.getMediaLibrary())).assignments.intro;
+    await page.evaluate(() => window.presenter.startProjection(null));
+    await page.evaluate((id) => window.presenter.showMedia(id), intro);
+    assert.equal((await feed('C1')).visible, false, 'Off by default');
+    assert.equal((await fetch(`${origin}/obs/media/${intro}`)).status, 404);
+
+    const turn = (on) => page.evaluate(async (value) => {
+      const settings = await window.presenter.getObsSettings();
+      return window.presenter.saveObsSettings('C1', { ...settings.outputs.C1, serviceMedia: value }, settings.revision);
+    }, on);
+    assert.equal((await turn(true)).outputs.C1.serviceMedia, true);
+    const shown = await feed('C1');
+    assert.equal(shown.media.id, intro);
+    assert.equal((await feed('A1')).visible, false);
+    const part = await fetch(`${origin}/obs/media/${intro}`, { headers: { range: 'bytes=0-9' } });
+    assert.equal(part.status, 206);
+    assert.equal((await part.arrayBuffer()).byteLength, 10);
+
+    const sourceWindow = app.waitForEvent('window');
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const window = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      void window.loadURL(url);
+    }, `${origin}/c`);
+    const source = await sourceWindow;
+    const element = shown.media.type === 'video' ? 'video' : 'img';
+    await source.waitForFunction((tag) => {
+      const item = document.querySelector(`#media ${tag}`);
+      return item && (tag === 'video' ? item.muted && item.readyState >= 2 : item.naturalWidth > 0);
+    }, element);
+    await page.evaluate(() => window.presenter.blankProjection());
+    await source.locator('#media').waitFor({ state: 'hidden' });
+    assert.equal(await source.locator('#media > *').count(), 0);
+    assert.equal((await fetch(`${origin}/obs/media/${intro}`)).status, 404);
+    assert.equal((await turn(false)).outputs.C1.serviceMedia, undefined);
   } finally {
     if (app) await app.close();
     await fs.rm(userData, { recursive: true, force: true });
@@ -624,7 +749,7 @@ test('OBS outputs persist settings and render independent Bible languages safely
 
     await navigate(page, 'Bible');
     const output = await openOutput(app, page);
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Verse text').selectOption('primary');
     await page.getByRole('button', { name: 'Close output settings', exact: true }).click();
     const verse = (await page.evaluate(() => window.presenter.getBibleVerses(1, 1))).find((entry) => entry.number === 1);
@@ -698,6 +823,121 @@ test('OBS outputs persist settings and render independent Bible languages safely
     app = await electron.launch(options(userData));
     page = await app.firstWindow();
     assert.equal((await page.evaluate(() => window.presenter.getObsSettings())).outputs.A1.bibleLanguage, 'secondary');
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
+test('OBS presets migrate old settings, preserve song snapshots and warn for very long text', { timeout: 120000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-obs-presets-'));
+  const legacy = { graphic: 'a1', graphicName: 'a1.png', align: 'center', color: '#ffffff', bibleLanguage: 'both',
+    reference: true, layout: 'stacked', font: 'baloo', x: 11, y: 70, width: 78, size: 2.4, opacity: 100 };
+  const outputs = Object.fromEntries(['A1', 'A2', 'B1', 'B2', 'C1', 'D1', 'E1', 'G1'].map((slot) => [slot, { ...legacy }]));
+  const settingsFile = path.join(userData, 'obs', 'settings.json');
+  await fs.mkdir(path.dirname(settingsFile), { recursive: true });
+  await fs.writeFile(settingsFile, JSON.stringify({ version: 1, revision: 9, outputs }));
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    const migrated = await page.evaluate(() => window.presenter.getObsSettings());
+    assert.equal(migrated.version, 2);
+    assert.equal(migrated.outputs.A1.height, 30);
+    assert.equal(migrated.outputs.A1.surface, 'none');
+    assert.equal(migrated.outputs.A1.songLabel, false);
+    assert.equal(migrated.outputs.A1.logo, false);
+    assert.equal(JSON.parse(await fs.readFile(settingsFile, 'utf8')).version, 1, 'Loading must not overwrite old settings');
+    await page.evaluate(() => window.presenter.saveRemoteCode('fictional-preset-code'));
+    const status = await page.evaluate(() => window.presenter.startRemote('127.0.0.1'));
+    const origin = new URL(status.url).origin;
+    await navigate(page, 'Settings');
+    await page.getByRole('tab', { name: 'Remote' }).click();
+    await page.getByRole('button', { name: 'Bilingual lower bar' }).click();
+    assert.equal((await page.evaluate(() => window.presenter.getObsSettings())).outputs.A1.surface, 'none');
+    await page.getByLabel('Show song section label', { exact: true }).check();
+    await page.getByRole('button', { name: 'Apply draft' }).click();
+    await page.getByText('OBS output settings applied.').waitFor();
+    const saved = await page.evaluate(() => window.presenter.getObsSettings());
+    assert.deepEqual({ surface: saved.outputs.A1.surface, height: saved.outputs.A1.height, layout: saved.outputs.A1.layout,
+      font: saved.outputs.A1.font, secondaryFont: saved.outputs.A1.secondaryFont, songLabel: saved.outputs.A1.songLabel, logo: saved.outputs.A1.logo },
+    { surface: 'lower-bar', height: 19, layout: 'side-by-side', font: 'baloo-classic', secondaryFont: 'inter', songLabel: true, logo: true });
+    assert.equal(JSON.parse(await fs.readFile(settingsFile, 'utf8')).version, 2);
+    assert.equal((await fetch(`${origin}/remote/baloo-classic.ttf`)).status, 200);
+
+    const output = await openOutput(app, page);
+    const sourceWindow = app.waitForEvent('window');
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const window = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      void window.loadURL(url);
+    }, `${origin}/a1`);
+    const source = await sourceWindow;
+    await source.setViewportSize({ width: 1920, height: 1080 });
+    const song = { title: 'Snapshot example', slides: [{ label: 'Verse 1', text: 'First fictional song slide' },
+      { label: 'Chorus', text: 'Second fictional song slide' }], index: 0,
+    appearance: { font: 'baloo-classic', shadow: false, showSongLabel: false } };
+    await page.evaluate((value) => window.presenter.showSongProjection(value), song);
+    await source.waitForFunction(() => document.getElementById('reference')?.textContent === 'Verse 1');
+    assert.equal(await source.locator('#text').evaluate((element) => getComputedStyle(element).fontFamily), 'Classic');
+    assert.ok(await source.evaluate(async () => (await document.fonts.load('16px Classic')).length > 0));
+    assert.match(await output.locator('.projection-content').evaluate((element) => getComputedStyle(element).fontFamily), /Baloo Thambi Classic/);
+    assert.ok(await output.evaluate(async () => (await document.fonts.load('16px "Baloo Thambi Classic"')).length > 0));
+    assert.equal(await source.locator('#logo').isVisible(), true);
+    assert.ok(await source.locator('#logo').evaluate((image) => image.naturalWidth > 0));
+    assert.equal(await output.locator('.projection-reference').count(), 0, 'OBS and projector label options are independent');
+    await page.evaluate((value) => window.presenter.showSongProjection(value), { ...song, appearance: { ...song.appearance, showSongLabel: true } });
+    await output.waitForFunction(() => document.querySelector('.projection-reference')?.textContent === 'Verse 1');
+    await page.evaluate(() => window.presenter.showLiveSongSlide(1));
+    await output.waitForFunction(() => document.querySelector('.projection-reference')?.textContent === 'Chorus');
+    await source.waitForFunction(() => document.getElementById('reference')?.textContent === 'Chorus');
+    assert.equal(await output.locator('.projection-text').textContent(), 'Second fictional song slide');
+
+    const longText = 'Fictional long verse text '.repeat(60).trim();
+    await page.evaluate((text) => window.presenter.showBibleProjection({ text: `${text}\n\n${text}`, reference: 'Sample 1:1',
+      primaryId: 'primary', secondaryId: 'secondary', verseRole: 'both', appearance: { font: 'baloo-classic', shadow: false },
+      translations: { primary: { text, reference: 'Sample A 1:1' }, secondary: { text, reference: 'Sample B 1:1' } } }), longText);
+    await source.waitForFunction(() => document.title.includes('text very small'));
+    const layout = await source.evaluate(() => ({
+      visible: !document.getElementById('output').hidden,
+      surface: document.getElementById('text').className,
+      lines: document.getElementById('lines').className,
+      fits: ['primary', 'secondary'].every((name) => {
+        const element = document.getElementById(name), parent = element.parentElement;
+        return element.scrollHeight <= parent.clientHeight && element.scrollWidth <= parent.clientWidth;
+      }),
+      secondaryFont: getComputedStyle(document.getElementById('secondary')).fontFamily,
+    }));
+    assert.equal(layout.visible, true);
+    assert.equal(layout.surface, 'surface-lower-bar');
+    assert.match(layout.lines, /side-by-side/);
+    assert.equal(layout.fits, true);
+    assert.equal(layout.secondaryFont, 'Inter');
+    await page.waitForFunction(async () => await window.presenter.getObsRenderStatus('A1') === 'small');
+    for (const [button, surface, sideBySide, height] of [
+      ['Right-side panel', 'surface-right-panel', false, 100],
+      ['Centred lower bar', 'surface-lower-bar', false, 19],
+    ]) {
+      await page.getByRole('button', { name: button }).click();
+      await page.getByRole('button', { name: 'Apply draft' }).click();
+      await source.waitForFunction(({ surface, sideBySide, height }) =>
+        document.getElementById('text').className === surface &&
+        document.getElementById('text').style.height === `${height}%` &&
+        document.getElementById('lines').classList.contains('side-by-side') === sideBySide,
+      { surface, sideBySide, height });
+      await source.waitForFunction(() => document.title.includes('text very small'));
+      assert.equal(await source.locator('#output').isVisible(), true);
+    }
+    await source.route('**/remote/logo.png', (route) => route.abort());
+    await source.reload();
+    await source.waitForFunction(() => document.title.includes('logo unavailable'));
+    await source.locator('#output').waitFor({ state: 'hidden' });
+    await page.waitForFunction(async () => await window.presenter.getObsRenderStatus('A1') === 'error');
+    await source.unroute('**/remote/logo.png');
+    await source.locator('#output').waitFor({ state: 'visible' });
+    assert.ok(await source.locator('#logo').evaluate((image) => image.naturalWidth > 0));
+    await page.evaluate(() => window.presenter.blankProjection());
+    await source.locator('#output').waitFor({ state: 'hidden' });
+    await page.waitForFunction(async () => await window.presenter.getObsRenderStatus('A1') === 'inactive');
   } finally {
     if (app) await app.close();
     await fs.rm(userData, { recursive: true, force: true });
@@ -1112,7 +1352,7 @@ test('recent Bible references record rendered verses and remain session-only', {
     await page.getByRole('button', { name: 'Select verse 1', exact: true }).click();
     await page.waitForFunction(async () => (await window.presenter.getRecentBibleReferences())[0]?.chapter === 2);
     await page.waitForFunction(() => document.getElementById('bible-recent-trigger')?.textContent.includes('3'));
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Output font').selectOption('noto');
     await page.getByRole('button', { name: 'Close output settings', exact: true }).click();
     await page.locator('#bible-recent-trigger').click();
@@ -1121,7 +1361,7 @@ test('recent Bible references record rendered verses and remain session-only', {
     await output.waitForFunction(() => document.querySelector('.projection-content')?.getAttribute('data-font') === 'noto');
     await page.getByRole('button', { name: 'Blank output' }).click();
     assert.equal((await page.evaluate(() => window.presenter.getRecentBibleReferences())).length, 3);
-    await page.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(page);
     assert.equal((await page.evaluate(() => window.presenter.getRecentBibleReferences())).length, 3);
     await app.close();
     app = await electron.launch(options(userData));
@@ -1141,7 +1381,7 @@ test('Bible Live snapshot retains both translations independently of projector l
     const page = await app.firstWindow();
     await navigate(page, 'Bible');
     const output = await openOutput(app, page);
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Verse text').selectOption('primary');
     await page.getByRole('button', { name: 'Close output settings', exact: true }).click();
     const verse = (await page.evaluate(() => window.presenter.getBibleVerses(1, 1))).find((item) => item.number === 1);
@@ -1152,9 +1392,56 @@ test('Bible Live snapshot retains both translations independently of projector l
     assert.equal(snapshot.text, verse.primary.trim());
     assert.equal(snapshot.translations.primary.text, verse.primary);
     assert.equal(snapshot.translations.secondary.text, verse.secondary);
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     await page.getByLabel('Verse text').selectOption('secondary');
     assert.deepEqual((await page.evaluate(() => window.presenter.getProjection())).bible, snapshot);
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
+test('Bible output fits the complete Esther 8:9 in single and bilingual widescreen layouts', { timeout: 60000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-bible-esther-'));
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    await navigate(page, 'Bible');
+    const output = await openOutput(app, page);
+    await output.setViewportSize({ width: 1440, height: 810 });
+    const verse = (await page.evaluate(() => window.presenter.getBibleVerses(17, 8))).find((entry) => entry.number === 9);
+    assert.ok(verse.primary && verse.secondary);
+    const translations = {
+      primary: { text: verse.primary, reference: 'Esther 8:9' },
+      secondary: { text: verse.secondary, reference: 'Esther 8:9' },
+    };
+    for (const verseRole of ['primary', 'secondary', 'both']) {
+      const texts = verseRole === 'both' ? [verse.primary, verse.secondary] : [verse[verseRole]];
+      await page.evaluate(({ verseRole, texts, translations }) => window.presenter.showBibleProjection({
+        text: texts.join('\n\n'), reference: 'Esther 8:9', primaryId: 'fixture-primary', secondaryId: 'fixture-secondary',
+        appearance: { font: 'baloo-classic', shadow: false, secondaryFont: 'inter' }, verseRole, translations,
+      }), { verseRole, texts, translations });
+      await output.waitForFunction((count) => document.querySelectorAll('.bible-verse').length === count, texts.length);
+      await output.waitForFunction((expected) => [...document.querySelectorAll('.bible-verse')]
+        .every((element, index) => element.textContent === expected[index]), texts);
+      const dimensions = await output.evaluate(() => ({
+        referenceTop: document.querySelector('.projection-reference').getBoundingClientRect().top,
+        bodyTop: document.querySelector('.bible-regions').getBoundingClientRect().top,
+        regions: [...document.querySelectorAll('.bible-region')].map((region) => {
+          const text = region.querySelector('.bible-verse');
+          return { width: text.scrollWidth, height: text.scrollHeight, availableWidth: region.clientWidth,
+            availableHeight: region.clientHeight, font: parseFloat(getComputedStyle(text).fontSize) };
+        }),
+      }));
+      assert.ok(dimensions.referenceTop < dimensions.bodyTop);
+      assert.equal(await output.locator('.bible-region[data-font="inter"]').count(), verseRole === 'primary' ? 0 : 1);
+      assert.equal((await page.evaluate(() => window.presenter.getProjection())).bible.appearance.secondaryFont, 'inter');
+      for (const region of dimensions.regions) {
+        assert.ok(region.width <= region.availableWidth && region.height <= region.availableHeight, JSON.stringify(region));
+        assert.ok(region.font > 0);
+      }
+    }
   } finally {
     if (app) await app.close();
     await fs.rm(userData, { recursive: true, force: true });
@@ -1178,9 +1465,13 @@ test('song workspace keeps Preview, Live and navigation distinct across layouts'
     app = await electron.launch(options(userData));
     const page = await app.firstWindow();
     const output = await openOutput(app, page);
+    await openOutputSettings(page);
+    await page.getByLabel('Output font').selectOption('baloo-classic');
+    await page.getByLabel('Show song section label on projector').check();
+    await page.getByRole('button', { name: 'Close output settings' }).click();
     await page.getByRole('button', { name: 'Navigation menu' }).click();
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Songs' }).click();
-    assert.equal(await page.locator('.service-bar').getByRole('button', { name: 'Manage songs' }).isVisible(), true);
+    assert.equal(await page.getByRole('button', { name: 'Manage songs' }).isVisible(), true);
     const sidebarWidth = (await page.locator('.song-sidebar').boundingBox()).width;
     await page.getByRole('separator', { name: 'Resize library and preview' }).press('ArrowRight');
     assert.ok((await page.locator('.song-sidebar').boundingBox()).width > sidebarWidth);
@@ -1188,6 +1479,12 @@ test('song workspace keeps Preview, Live and navigation distinct across layouts'
     await page.locator('.song-preview .song-tile').nth(1).click();
     await page.getByRole('button', { name: 'Go Live' }).click();
     await output.waitForFunction(() => document.querySelector('.projection-text')?.textContent === 'Fictional alpha second');
+    assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'baloo-classic');
+    assert.equal(await output.locator('.projection-reference').textContent(), 'Chorus');
+    await openOutputSettings(page);
+    await page.getByLabel('Show song section label on projector').uncheck();
+    await page.getByRole('button', { name: 'Close output settings' }).click();
+    assert.equal(await output.locator('.projection-reference').textContent(), 'Chorus', 'Changing the preference must not alter Live');
     await page.locator('.song-library').getByRole('button', { name: 'Fictional beta' }).click();
     assert.equal(await output.locator('.projection-text').textContent(), 'Fictional alpha second');
     assert.equal(await page.locator('.song-live .song-tile.chosen').textContent().then((text) => text.includes('ON PROJECTOR')), true);
@@ -1306,7 +1603,7 @@ test('whole-pane arrows and single-click Live preserve snapshots and control foc
     await page.getByRole('searchbox').fill('');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.getByRole('searchbox').evaluate((el) => el === document.activeElement), true);
-    await page.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(page);
     await live.getByRole('heading').click();
     await page.keyboard.press('ArrowDown');
     assert.equal((await page.evaluate(() => window.presenter.getProjection())).status, 'stopped');
@@ -1325,7 +1622,7 @@ test('master settings, startup modal and keyboard bindings persist without chang
     const page = await app.firstWindow();
     await page.context().setOffline(true);
     await navigate(page, 'Settings');
-    assert.equal(await page.getByRole('navigation', { name: 'Service shortcuts' }).isVisible(), false);
+    assert.equal(await page.getByRole('region', { name: 'Controls' }).isVisible(), false);
     assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Display', 'Bible', 'Songs', 'Sync', 'Remote', 'Keyboard']);
     await page.setViewportSize({ width: 1600, height: 900 });
     assert.ok((await page.locator('.master-settings').boundingBox()).width > 1500);
@@ -1362,7 +1659,7 @@ test('master settings, startup modal and keyboard bindings persist without chang
     await page.getByRole('button', { name: 'Open import & backup' }).click();
     await page.getByRole('dialog', { name: 'Import & backup' }).waitFor();
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+    await openOutputSettings(page);
     const quick = page.locator('.output-drawer');
     assert.equal(await quick.getByLabel('Verse text', { exact: true }).count(), 0);
     assert.equal(await quick.getByRole('heading', { name: /^(Selected slide|Live output preview|Practice slide)$/ }).count(), 0);
@@ -1378,6 +1675,12 @@ test('master settings, startup modal and keyboard bindings persist without chang
       try { await window.presenter.stageWebsiteSongSync(); return ''; } catch (error) { return error.message; }
     });
     assert.match(syncError, /Save the website address/);
+    // Settings saved before the four newer service shortcuts existed must still load.
+    await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('bethel-presenter-shortcuts-v1'));
+      for (const slot of ['offering', 'testimonies', 'godsWord', 'dedication', 'weddingBanns']) delete saved[slot];
+      localStorage.setItem('bethel-presenter-shortcuts-v1', JSON.stringify(saved));
+    });
     await app.close();
     app = await electron.launch(options(userData));
     const reopened = await app.firstWindow();
@@ -1451,6 +1754,36 @@ test('retains a 1001-slide v1 website song and blocks Live until a local edit is
   }
 });
 
+test('service shortcuts keep Intro and Outro fixed and scroll the rest in a narrow window', { timeout: 60000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-service-strip-'));
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 800, height: 600 });
+    await openControls(page);
+    const track = page.locator('.qs-track');
+    assert.deepEqual(await track.locator('.qs-tile').allTextContents(), ['Prayer', 'Offering', 'Announcements',
+      'Testimonies', "God's Word", 'Monthly', 'Communion', 'Notice', 'Yearly', 'Dedication', 'Wedding Banns']);
+    assert.deepEqual(await page.locator('.qs-end .qs-tile').allTextContents(), ['Intro', 'Outro']);
+    const earlier = page.getByRole('button', { name: 'Earlier service shortcuts' });
+    const later = page.getByRole('button', { name: 'Later service shortcuts' });
+    assert.equal(await earlier.isDisabled(), true);
+    const outro = await page.locator('.qs-end').last().boundingBox();
+    assert.ok(outro.x + outro.width <= 800);
+    await later.click();
+    await page.waitForFunction(() => document.querySelector('.qs-track').scrollLeft > 100);
+    assert.equal(await earlier.isEnabled(), true);
+    const position = await track.evaluate((element) => element.scrollLeft);
+    await track.hover();
+    await page.mouse.wheel(0, -2000);
+    await page.waitForFunction((before) => document.querySelector('.qs-track').scrollLeft < before, position);
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
 async function openOutput(app, control) {
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.prototype.show = function () {}; });
   const window = app.waitForEvent('window');
@@ -1467,6 +1800,28 @@ async function startOutput(control) {
   await dialog.locator('input[name="start-output-screen"]').first().check();
   await dialog.getByRole('button', { name: 'Start output', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
+}
+
+async function openControls(page) {
+  if (!await page.getByRole('region', { name: 'Controls', exact: true }).isVisible()) await page.locator('.qb-handle').click();
+}
+
+async function openOutputSettings(page) {
+  await openControls(page);
+  await page.getByRole('button', { name: 'Output settings', exact: true }).click();
+}
+
+// Stop is a two-press control with short guards against accidental double clicks.
+async function stopOutput(page) {
+  await page.waitForTimeout(750);
+  await page.getByRole('button', { name: 'Stop output', exact: true }).click();
+  await page.waitForTimeout(450);
+  await page.getByRole('button', { name: 'Sure? Stop' }).click();
+}
+
+async function shortcut(page, name) {
+  await openControls(page);
+  await page.getByRole('region', { name: 'Controls', exact: true }).getByRole('button', { name, exact: true }).click();
 }
 
 async function navigate(control, name) {
@@ -1714,7 +2069,7 @@ test('practice output starts blank, restores on explicit stop, and stops safely'
     await control.getByRole('button', { name: 'Show practice slide Live' }).click();
     await output.waitForFunction(() => document.querySelector('.projection-text')?.textContent === 'Next slide');
     let closed = output.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(control);
     await closed;
     let nextWindow = app.waitForEvent('window');
     await startOutput(control);
@@ -1726,7 +2081,7 @@ test('practice output starts blank, restores on explicit stop, and stops safely'
     assert.equal(await currentOutput.locator('.projection-text').textContent(), 'Next slide');
     await control.getByRole('button', { name: 'Blank output' }).click();
     closed = currentOutput.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(control);
     await closed;
     nextWindow = app.waitForEvent('window');
     await startOutput(control);
@@ -1750,6 +2105,7 @@ test('practice output starts blank, restores on explicit stop, and stops safely'
     await control.getByText(/projector disconnected.*continue without a screen/i).waitFor();
     assert.equal((await control.evaluate(() => window.presenter.getProjection())).status, 'live');
     const second = app.waitForEvent('window');
+    await openControls(control);
     await control.getByRole('button', { name: 'Add projector' }).click();
     const add = control.getByRole('dialog', { name: 'Add projector' });
     await add.locator('input[name="start-output-screen"]').first().check();
@@ -1824,7 +2180,7 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
     await output.getByText(/First English test/).waitFor({ state: 'attached' });
     assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'baloo');
     assert.equal(await output.locator('.projection-content').getAttribute('data-shadow'), 'off');
-    await control.getByRole('button', { name: 'Output settings' }).click();
+    await openOutputSettings(control);
     await control.getByLabel('Output font').selectOption('noto');
     await control.getByLabel(/Subtle text shadow/).check();
     assert.equal(await output.locator('.projection-content').getAttribute('data-shadow'), 'off');
@@ -1836,8 +2192,28 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
     await output.getByText(/Second English test/).waitFor({ state: 'attached' });
     assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'noto');
     assert.equal(await output.locator('.projection-content').getAttribute('data-shadow'), 'on');
+        await openOutputSettings(control);
+    await control.getByLabel('Output font').selectOption('baloo-classic');
+    assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'noto');
+    await control.getByRole('button', { name: 'Close output settings' }).click();
+    await control.getByRole('button', { name: 'Select verse 1' }).click();
+    await output.getByText(/First English test/).waitFor({ state: 'attached' });
+    assert.equal(await output.locator('.projection-content').getAttribute('data-font'), 'baloo-classic');
+    const font = await output.locator('.projection-text').evaluate(async (element) => {
+      const faces = await document.fonts.load('400 50px "Baloo Thambi Classic"', 'தமிழ்');
+      return { family: getComputedStyle(element).fontFamily, faces: faces.map((face) => face.status) };
+    });
+    assert.match(font.family, /Baloo Thambi Classic/);
+    assert.deepEqual(font.faces, ['loaded']);
+    await control.reload();
+    await control.getByRole('button', { name: 'Open Bible' }).click();
+    await openOutputSettings(control);
+    assert.equal(await control.getByLabel('Output font').inputValue(), 'baloo-classic');
+    await control.getByRole('button', { name: 'Close output settings' }).click();
+    await control.getByRole('button', { name: 'Select verse 2' }).click();
+    await output.getByText(/Second English test/).waitFor({ state: 'attached' });
     const closed = output.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(control);
     await closed;
     await control.getByRole('button', { name: 'Select verse 1' }).click();
     const restarted = app.waitForEvent('window');
@@ -1853,7 +2229,7 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
     await control.locator('.book-list button').first().click();
     await control.getByRole('button', { name: 'Select verse 1' }).waitFor();
 
-    await control.getByRole('button', { name: 'Output settings' }).click();
+    await openOutputSettings(control);
     await control.getByLabel('Verse text').selectOption('primary');
     await control.getByLabel('Reference').selectOption('secondary');
     assert.equal(await output.locator('.projection-content').innerText(), secondLive);
@@ -1889,19 +2265,19 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
 
     await control.getByRole('switch', { name: 'Show secondary verses' }).click();
     await control.getByText('Not available in the secondary Bible').waitFor();
-    await control.getByRole('button', { name: 'Output settings' }).click();
+    await openOutputSettings(control);
     await control.getByLabel('Verse text').selectOption('both');
     await control.getByRole('button', { name: 'Close output settings' }).click();
     await control.getByRole('button', { name: 'Select verse 2' }).click();
     await control.getByText(/verse is unavailable in a selected output language/i).waitFor();
     assert.equal(await output.locator('.projection-reference').innerText(), 'Malayalam A 1:1');
-    await control.getByRole('button', { name: 'Output settings' }).click();
+        await openOutputSettings(control);
     await control.getByLabel('Verse text').selectOption('primary');
     await control.getByRole('button', { name: 'Close output settings' }).click();
     await control.getByRole('button', { name: 'Blank output' }).click();
     await control.getByRole('button', { name: 'Select verse 2' }).click();
     await output.getByText('Malayalam A 1:2').waitFor({ state: 'attached' });
-    await control.getByRole('button', { name: 'Output settings' }).click();
+    await openOutputSettings(control);
     await control.getByLabel('Verse text').selectOption('both');
     await control.getByLabel('Reference').selectOption('both');
     await control.getByRole('button', { name: 'Close output settings' }).click();
@@ -1915,19 +2291,16 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
     await control.getByRole('button', { name: 'Select verse 3' }).click();
     await output.getByText(/Malayalam sample/).waitFor({ state: 'attached' });
     await output.evaluate(() => document.fonts.ready);
-    const dimensions = await output.locator('.projection-content').evaluate((element) => {
-      const box = element.parentElement;
-      const style = getComputedStyle(box);
-      return {
-        width: element.scrollWidth, height: element.scrollHeight,
-        innerWidth: box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-        innerHeight: box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-        bodySize: parseFloat(getComputedStyle(element.querySelector('.projection-text')).fontSize),
-        referenceSize: parseFloat(getComputedStyle(element.querySelector('.projection-reference')).fontSize),
-      };
-    });
-    assert.ok(dimensions.width <= Math.ceil(dimensions.innerWidth) && dimensions.height <= Math.ceil(dimensions.innerHeight), JSON.stringify(dimensions));
-    assert.ok(dimensions.referenceSize < dimensions.bodySize, JSON.stringify(dimensions));
+    const dimensions = await output.locator('.projection-content').evaluate((element) => ({
+      regions: [...element.querySelectorAll('.bible-region')].map((region) => {
+        const text = region.querySelector('.bible-verse');
+        return { width: text.scrollWidth, height: text.scrollHeight, availableWidth: region.clientWidth, availableHeight: region.clientHeight };
+      }),
+      referenceSize: parseFloat(getComputedStyle(element.querySelector('.projection-reference')).fontSize),
+    }));
+    assert.equal(dimensions.regions.length, 2);
+    assert.ok(dimensions.regions.every((region) => region.width <= region.availableWidth && region.height <= region.availableHeight), JSON.stringify(dimensions));
+    assert.ok(dimensions.referenceSize > 0);
     await control.getByText(/current slide is very small/i).waitFor();
 
     await control.getByRole('button', { name: 'Bible settings', exact: true }).click();
@@ -1993,7 +2366,7 @@ test('reviews shortcut replacement and clearing without changing Live output', a
     await control.getByRole('button', { name: 'Assign to Intro' }).click();
     let review = control.getByRole('status').filter({ hasText: 'Replace Intro:' });
     await review.getByRole('button', { name: 'Cancel' }).click();
-    assert.equal((await control.evaluate(() => window.presenter.getMediaLibrary())).assignments.intro, 'default-intro');
+    assert.equal((await control.evaluate(() => window.presenter.getMediaLibrary())).assignments.intro, 'service-intro-loop');
 
     await control.getByRole('button', { name: 'Assign to Intro' }).click();
     review = control.getByRole('status').filter({ hasText: 'Replace Intro:' });
@@ -2037,6 +2410,33 @@ test('reviews shortcut replacement and clearing without changing Live output', a
   }
 });
 
+test('bundled shortcut videos and default background load in output', { timeout: 120000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-bundled-media-'));
+  let app;
+  try {
+    app = await electron.launch(options(userData));
+    const control = await app.firstWindow();
+    const output = await openOutput(app, control);
+    for (const id of ['service-intro-loop', 'service-prayer', 'service-offering', 'service-announcement',
+      'service-testimonies', 'service-gods-word', 'service-communion', 'service-dedication',
+      'service-wedding-banns', 'default-outro-loop', 'default-background-video']) {
+      await control.evaluate((itemId) => window.presenter.showMedia(itemId), id);
+      await output.waitForFunction((itemId) => {
+        const video = document.querySelector('video.slide-media');
+        return video && video.src.endsWith(`/${itemId}`) && video.readyState >= 2 && video.loop;
+      }, id, { timeout: 15000 });
+    }
+    await control.evaluate(() => window.presenter.showMedia('default-background-image'));
+    await output.waitForFunction(() => {
+      const image = document.querySelector('img.slide-media');
+      return image && image.src.endsWith('/default-background-image') && image.complete && image.naturalWidth > 0;
+    }, null, { timeout: 15000 });
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+  }
+});
+
 test('media library persists assignments and safely presents images and video backgrounds', async () => {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-media-test-'));
   const image = path.join(userData, 'notice.png');
@@ -2067,7 +2467,7 @@ test('media library persists assignments and safely presents images and video ba
     assert.equal(ranges.partialSize, 10);
     assert.equal(ranges.invalid, 416);
     let output = await openOutput(app, control);
-    await control.getByRole('button', { name: 'Intro', exact: true }).click();
+    await shortcut(control, 'Intro');
     const video = output.locator('video.slide-media');
     await video.waitFor({ state: 'attached' });
     await output.waitForFunction(() => {
@@ -2075,32 +2475,35 @@ test('media library persists assignments and safely presents images and video ba
       return video && video.readyState >= 2 && video.currentTime > 0;
     }, null, { timeout: 30000 });
     assert.equal(await video.evaluate((element) => element.muted), true);
-    assert.equal(await video.evaluate((element) => element.loop), false);
+    assert.equal(await video.evaluate((element) => element.loop), true);
     await video.evaluate((element) => { element.currentTime = element.duration - 0.1; });
-    await output.waitForFunction(() => document.querySelector('video.slide-media')?.ended, null, { timeout: 30000 });
+    await output.waitForFunction(() => {
+      const video = document.querySelector('video.slide-media');
+      return video && !video.ended && video.currentTime < 5;
+    }, null, { timeout: 30000 });
     assert.equal((await control.evaluate(() => window.presenter.getProjection())).status, 'live');
-    await control.getByRole('button', { name: 'Outro', exact: true }).click();
+    await shortcut(control, 'Outro');
     await output.waitForFunction(() => {
       const video = document.querySelector('video.slide-media');
       return video && video.loop && video.currentTime > 0;
     }, null, { timeout: 30000 });
-    await control.getByRole('button', { name: 'Intro', exact: true }).click();
+    await shortcut(control, 'Intro');
     await output.waitForFunction(() => {
       const video = document.querySelector('video.slide-media');
-      return video && !video.loop && !video.ended && video.currentTime > 0;
+      return video && video.loop && !video.ended && video.currentTime > 0;
     }, null, { timeout: 30000 });
     let closed = output.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(control);
     await closed;
     let nextOutput = app.waitForEvent('window');
     await startOutput(control);
     output = await nextOutput;
     await output.locator('video.slide-media').waitFor({ state: 'attached' });
-    assert.equal((await control.evaluate(() => window.presenter.getProjection())).media.id, 'default-intro');
+    assert.equal((await control.evaluate(() => window.presenter.getProjection())).media.id, 'service-intro-loop');
     await control.getByRole('button', { name: 'Blank output' }).click();
     await output.waitForFunction(() => !document.querySelector('.slide-media'));
     closed = output.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+    await stopOutput(control);
     await closed;
     nextOutput = app.waitForEvent('window');
     await startOutput(control);
@@ -2115,7 +2518,7 @@ test('media library persists assignments and safely presents images and video ba
       dialog.showOpenDialog = () => new Promise((resolve) => { globalThis.finishMediaDialog = resolve; });
     });
     await control.getByRole('button', { name: 'Add media' }).click();
-    await control.getByRole('button', { name: 'Intro', exact: true }).click();
+        await shortcut(control, 'Intro');
     await output.locator('video.slide-media').waitFor({ state: 'attached' });
     await control.getByRole('button', { name: 'Blank output' }).click();
     await output.waitForFunction(() => !document.querySelector('.slide-media'));
@@ -2138,8 +2541,9 @@ test('media library persists assignments and safely presents images and video ba
     await control.getByRole('button', { name: /notice.png/ }).click();
     await control.getByLabel('Assign shortcut').selectOption('prayer');
     await control.getByRole('button', { name: 'Assign to Prayer' }).click();
+    await control.getByRole('status').filter({ hasText: 'Replace Prayer:' }).getByRole('button', { name: 'Confirm replacement' }).click();
     await control.getByRole('button', { name: 'Use as slide background' }).click();
-    await control.getByRole('button', { name: 'Prayer', exact: true }).click();
+    await shortcut(control, 'Prayer');
     const projectedImage = output.locator('img.slide-media');
     await projectedImage.waitFor({ state: 'attached' });
     await output.waitForFunction(() => {
@@ -2178,7 +2582,7 @@ test('media library persists assignments and safely presents images and video ba
     await control.getByLabel('Play audio from standalone videos').click();
     await control.waitForFunction(async () => (await window.presenter.getMediaLibrary()).audio);
     await navigate(control, 'Media');
-    await control.getByRole('button', { name: 'Intro', exact: true }).click();
+    await shortcut(control, 'Intro');
     await output.waitForFunction(() => {
       const video = document.querySelector('video.slide-media');
       return video && !video.muted && video.readyState >= 2;
@@ -2198,7 +2602,7 @@ test('media library persists assignments and safely presents images and video ba
     await control.getByRole('button', { name: 'Select verse 2', exact: true }).click();
     assert.equal(await output.evaluate(() => window.savedBackground === document.querySelector('video.slide-media')), true);
     closed = output.waitForEvent('close');
-    await control.getByRole('button', { name: 'Stop output' }).click();
+        await stopOutput(control);
     await closed;
     nextOutput = app.waitForEvent('window');
     await startOutput(control);

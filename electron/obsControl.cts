@@ -6,7 +6,7 @@ import path = require('node:path');
 import { renameWithRetry } from './atomicRename.cjs';
 import { remoteAddresses } from './remoteService.cjs';
 import { defaultObsPort, emptyObsDetails, parseObsAction, silentDb, validObsHost, validObsPort } from '../shared/obsControl';
-import type { ObsAudioInput, ObsConnectRequest, ObsControlState, ObsFound, ObsHealth, ObsOutputPhase, ObsSceneItem } from '../shared/obsControl';
+import type { ObsAudioInput, ObsConnectRequest, ObsControlState, ObsDiscovery, ObsFound, ObsHealth, ObsOutputPhase, ObsPreviewRestartResult, ObsSceneItem } from '../shared/obsControl';
 
 // Speaks the obs-websocket 5.x protocol that is built into OBS Studio 28 and later.
 const requestTimeout = 5000;
@@ -24,7 +24,7 @@ type Data = Record<string, unknown>;
 type Target = { host: string; port: number; password: string | null };
 type Waiting = { resolve: (value: Data) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 type Session = { socket: WebSocket; target: Target; closed: boolean; next: number; waiting: Map<string, Waiting>;
-  heartbeat: ReturnType<typeof setInterval> | null; reload: ReturnType<typeof setTimeout> | null; reloading: boolean; stale: boolean };
+  heartbeat: ReturnType<typeof setInterval> | null; reload: ReturnType<typeof setTimeout> | null; reloading: boolean; stale: boolean; revision: number };
 type SavedSettings = { host: string; port: number; autoConnect: boolean };
 
 class ObsClosed extends Error {
@@ -44,13 +44,13 @@ let state: ObsControlState = { connection: 'disconnected', host: '127.0.0.1', po
 let session: Session | null = null;
 let attempt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
-let abandon: (() => void) | null = null;
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 let notify: (state: ObsControlState) => void = () => {};
 let loaded: Promise<void> | null = null;
 let queue: Promise<void> = Promise.resolve();
 let searching = false;
 let capturing = false;
+let restartingPreview = false;
 
 function serialized<T>(task: () => Promise<T>): Promise<T> {
   const result = queue.then(task);
@@ -113,10 +113,7 @@ function initialize(): Promise<void> {
   loaded ??= serialized(async () => {
     try {
       const saved = await readSettings();
-      if (!saved) return;
-      // Applied first, so an unreadable password does not also lose the address.
-      update(saved);
-      update({ passwordSaved: await readPassword(saved.host, saved.port) !== null });
+      if (saved) update({ ...saved, passwordSaved: await readPassword(saved.host, saved.port) !== null });
     } catch (error) {
       update({ error: `Saved OBS settings could not be loaded. ${error instanceof Error ? error.message : String(error)}` });
     }
@@ -162,7 +159,7 @@ function openSession(target: Target): Promise<Session> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(`ws://${target.host}:${target.port}`);
     const current: Session = { socket, target, closed: false, next: 0, waiting: new Map(), heartbeat: null,
-      reload: null, reloading: false, stale: false };
+      reload: null, reloading: false, stale: false, revision: 0 };
     let greeted = false;
     let identified = false;
     const end = (error: ObsClosed) => {
@@ -173,7 +170,6 @@ function openSession(target: Target): Promise<Session> {
       else if (wasOpen) lost(current, error);
     };
     const timer = setTimeout(() => end(new ObsClosed(unreachable(target), true)), connectTimeout);
-    abandon = () => end(new ObsClosed('The OBS connection was cancelled.', false));
     socket.onerror = () => { /* A close event with the reason always follows. */ };
     socket.onclose = (event) => end(closeError(event.code, target, identified));
     socket.onmessage = (event: MessageEvent<unknown>) => {
@@ -309,6 +305,8 @@ function outputPhase(data: Data, previous: ObsOutputPhase): ObsOutputPhase {
 }
 
 function handleEvent(target: Session, type: string, data: Data): void {
+  if (reloadEvents.has(type) || type === 'SceneItemEnableStateChanged' || type === 'CurrentProgramSceneChanged' ||
+      type === 'CurrentPreviewSceneChanged' || type === 'StudioModeStateChanged') target.revision += 1;
   if (session !== target) { target.stale = true; return; }
   // A reload already in flight may carry older values than this event, so read once more after it.
   if (target.reloading) target.stale = true;
@@ -395,10 +393,6 @@ function cancel(): void {
   const current = session;
   session = null;
   if (current) dispose(current, new Error('The OBS connection was closed.'));
-  // Also ends a connection that is still being opened, so stopping does not wait for its timeout.
-  const stop = abandon;
-  abandon = null;
-  stop?.();
 }
 
 export function startObsControl(onChange: (state: ObsControlState) => void): void {
@@ -449,7 +443,7 @@ export async function connectObs(value: unknown): Promise<ObsControlState> {
       if (request.password && request.savePassword) {
         if (secureStorage()) await writeFile(passwordPath(), safeStorage.encryptString(JSON.stringify({ version: 1, host, port, password: request.password })));
         else notice = 'Connected. The password was not saved because Windows secure storage is unavailable.';
-      } else if (!request.savePassword) await fs.rm(passwordPath(), { force: true });
+      } else if (request.password) await fs.rm(passwordPath(), { force: true });
       await writeFile(settingsPath(), JSON.stringify({ version: 1, host, port, autoConnect }));
     });
   } catch { notice = 'Connected, but the OBS connection settings could not be saved.'; }
@@ -489,11 +483,20 @@ function connected(): Session {
 export async function obsAction(value: unknown): Promise<void> {
   const action = parseObsAction(value);
   const target = connected();
+  if (restartingPreview && (action.kind === 'scene' || action.kind === 'studio-mode' ||
+      action.kind === 'transition' || action.kind === 'scene-item')) {
+    throw new Error('Wait for the Preview source restart to finish.');
+  }
   switch (action.kind) {
     case 'scene':
       if (!state.scenes.includes(action.scene)) throw new Error('That scene is no longer in OBS.');
-      // The caller says where the scene should go, so a Studio Mode change made in OBS cannot redirect it to the broadcast.
-      if ((action.target === 'preview') !== state.studioMode) throw new Error('Studio Mode changed in OBS. Check it and choose the scene again.');
+      {
+        const current = await call(target, 'GetStudioModeEnabled');
+        if (typeof current.studioModeEnabled !== 'boolean' || (action.target === 'preview') !== current.studioModeEnabled) {
+          scheduleReload(target);
+          throw new Error('Studio Mode changed in OBS. Check it and choose the scene again.');
+        }
+      }
       await call(target, action.target === 'preview' ? 'SetCurrentPreviewScene' : 'SetCurrentProgramScene', { sceneName: action.scene });
       return;
     case 'studio-mode': await call(target, 'SetStudioModeEnabled', { studioModeEnabled: action.enabled }); return;
@@ -517,6 +520,103 @@ export async function obsAction(value: unknown): Promise<void> {
       if (action.scene !== state.itemsScene || !state.items.some((item) => item.id === action.id)) throw new Error('That source is no longer in the shown scene.');
       await call(target, 'SetSceneItemEnabled', { sceneName: action.scene, sceneItemId: action.id, sceneItemEnabled: action.enabled });
   }
+}
+
+type RestartGraph = { preview: Map<string, string>; live: Set<string> };
+
+async function restartGraph(target: Session, expectedScene: string): Promise<RestartGraph> {
+  const revision = target.revision;
+  const [studio, scenes, inputs] = await Promise.all([
+    call(target, 'GetStudioModeEnabled'), call(target, 'GetSceneList'), call(target, 'GetInputList'),
+  ]);
+  if (studio.studioModeEnabled !== true || text(scenes.currentPreviewSceneName) !== expectedScene) {
+    throw new Error('Studio Mode or the Preview scene changed. Check OBS and try again.');
+  }
+  const programScene = text(scenes.currentProgramSceneName);
+  if (!programScene || !Array.isArray(inputs.inputs)) throw new Error('OBS did not provide the scenes and inputs needed to check Live.');
+  const kinds = new Map<string, string>();
+  for (const input of inputs.inputs) {
+    if (!isRecord(input)) throw new Error('OBS returned an invalid input list.');
+    const name = text(input.inputName);
+    const kind = text(input.inputKind);
+    if (!name || !kind || kinds.has(name)) throw new Error('OBS did not identify every input. No further sources were restarted.');
+    kinds.set(name, kind);
+  }
+  const preview = new Map<string, string>();
+  const live = new Set<string>();
+  let count = 0;
+  async function visit(name: string, group: boolean, visibleOnly: boolean, ancestors: Set<string>): Promise<void> {
+    const key = `${group ? 'group' : 'scene'}:${name}`;
+    if (ancestors.has(key) || ancestors.size >= 50) throw new Error('OBS scene nesting could not be checked safely.');
+    const next = new Set(ancestors).add(key);
+    const response = await call(target, group ? 'GetGroupSceneItemList' : 'GetSceneItemList', { sceneName: name });
+    if (!Array.isArray(response.sceneItems)) throw new Error('OBS returned an invalid scene item list.');
+    for (const item of response.sceneItems) {
+      if (++count > 2000 || !isRecord(item) || typeof item.sceneItemEnabled !== 'boolean') {
+        throw new Error('OBS scene items could not be checked safely.');
+      }
+      if (visibleOnly && !item.sceneItemEnabled) continue;
+      const source = text(item.sourceName);
+      if (!source) throw new Error('OBS returned a scene item without a source name.');
+      if (item.isGroup === true) await visit(source, true, visibleOnly, next);
+      else if (item.sourceType === 'OBS_SOURCE_TYPE_SCENE') await visit(source, false, visibleOnly, next);
+      else if (item.sourceType === 'OBS_SOURCE_TYPE_INPUT') {
+        const kind = kinds.get(source);
+        if (!kind) throw new Error(`OBS could not identify the source "${source}".`);
+        if (visibleOnly) preview.set(source, kind); else live.add(source);
+      } else throw new Error(`OBS could not identify the type of "${source}".`);
+    }
+  }
+  await visit(expectedScene, false, true, new Set());
+  // Include hidden Live sources too: an operator may reveal them while preparing Preview.
+  await visit(programScene, false, false, new Set());
+  const [finalStudio, finalScenes] = await Promise.all([call(target, 'GetStudioModeEnabled'), call(target, 'GetSceneList')]);
+  if (session !== target || target.closed || target.revision !== revision || finalStudio.studioModeEnabled !== true ||
+      text(finalScenes.currentPreviewSceneName) !== expectedScene || text(finalScenes.currentProgramSceneName) !== programScene) {
+    throw new Error('OBS scenes or visibility changed while checking. Check OBS and try again.');
+  }
+  return { preview, live };
+}
+
+export async function restartObsPreview(value: unknown): Promise<ObsPreviewRestartResult> {
+  const scene = text(value);
+  if (!scene) throw new Error('Select a valid Preview scene.');
+  if (restartingPreview) throw new Error('A Preview source restart is already in progress.');
+  const target = connected();
+  restartingPreview = true;
+  const result: ObsPreviewRestartResult = { scene, restarted: [], skippedShared: [], unsupported: [], failed: [], stopped: null };
+  try {
+    const initial = await restartGraph(target, scene);
+    for (const [name, kind] of initial.preview) {
+      if (kind !== 'ffmpeg_source' && kind !== 'vlc_source' && kind !== 'browser_source') {
+        result.unsupported.push(name);
+        continue;
+      }
+      let graph: RestartGraph;
+      try { graph = await restartGraph(target, scene); }
+      catch (error) {
+        result.stopped = error instanceof Error ? error.message : String(error);
+        break;
+      }
+      if (graph.preview.get(name) !== kind) {
+        result.stopped = 'The Preview sources changed. Check OBS and try again.';
+        break;
+      }
+      if (graph.live.has(name)) { result.skippedShared.push(name); continue; }
+      try {
+        if (kind === 'browser_source') {
+          await call(target, 'PressInputPropertiesButton', { inputName: name, propertyName: 'refreshnocache' });
+        } else {
+          await call(target, 'TriggerMediaInputAction', { inputName: name, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' });
+        }
+        result.restarted.push(name);
+      } catch (error) {
+        result.failed.push({ name, reason: error instanceof Error ? error.message : String(error) });
+        if (target.closed || session !== target) { result.stopped = 'OBS disconnected. Check the affected sources in OBS.'; break; }
+      }
+    }
+    return result;
+  } finally { restartingPreview = false; }
 }
 
 async function picture(target: Session, scene: string | null): Promise<string | null> {
@@ -582,18 +682,43 @@ function probe(host: string, port: number): Promise<ObsFound | null> {
   });
 }
 
-// Runs only when the operator asks. Checks this computer, then its private /24 networks.
-export async function findObs(port: unknown, addresses: string[] = remoteAddresses()): Promise<ObsFound[]> {
+async function localConfiguredPort(): Promise<{ port: number | null; notice: string }> {
+  const file = path.join(app.getPath('appData'), 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json');
+  let raw: string;
+  try {
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size > 1024 * 1024) return { port: null, notice: 'Local OBS configuration is not a readable, supported file. Enter the port manually.' };
+    raw = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { port: null, notice: 'Local OBS configuration was not found. Enter the port manually if needed.' };
+    return { port: null, notice: 'Local OBS configuration could not be read. Enter the port manually.' };
+  }
+  try {
+    const config: unknown = JSON.parse(raw);
+    if (!isRecord(config) || !validObsPort(config.server_port)) {
+      return { port: null, notice: 'The local OBS port was not found in its configuration. Enter the port manually.' };
+    }
+    return { port: config.server_port, notice: 'Checked the local OBS configured port and the entered port.' };
+  } catch {
+    return { port: null, notice: 'Local OBS configuration is invalid. Enter the port manually.' };
+  }
+}
+
+// Checks the local configured port and the entered port; LAN discovery uses only the entered port.
+export async function findObs(port: unknown, addresses: string[] = remoteAddresses()): Promise<ObsDiscovery> {
   if (!validObsPort(port)) throw new Error('Enter a port from 1 to 65535. OBS normally uses 4455.');
   if (searching) throw new Error('Presenter is already looking for OBS.');
   searching = true;
   try {
     const own = new Set(addresses);
-    const local = await portOpen('127.0.0.1', port) ? await probe('127.0.0.1', port) : null;
+    const configured = await localConfiguredPort();
+    const localPorts = [...new Set([configured.port, port].filter((value): value is number => value !== null))];
+    const local = (await Promise.all(localPorts.map(async (candidate) =>
+      await portOpen('127.0.0.1', candidate) ? probe('127.0.0.1', candidate) : null))).filter((item): item is ObsFound => item !== null);
     const networks = [...new Set(addresses.filter((item) => item !== '127.0.0.1' && !item.startsWith('169.254.'))
       .map((item) => item.slice(0, item.lastIndexOf('.'))))].slice(0, 4);
     const hosts = networks.flatMap((network) => Array.from({ length: 254 }, (_item, index) => `${network}.${index + 1}`)).filter((host) => !own.has(host));
-    const found: ObsFound[] = local ? [local] : [];
+    const found: ObsFound[] = local;
     let position = 0;
     await Promise.all(Array.from({ length: 64 }, async () => {
       while (position < hosts.length) {
@@ -602,6 +727,6 @@ export async function findObs(port: unknown, addresses: string[] = remoteAddress
         if (item) found.push(item);
       }
     }));
-    return found;
+    return { found, localNotice: configured.notice };
   } finally { searching = false; }
 }

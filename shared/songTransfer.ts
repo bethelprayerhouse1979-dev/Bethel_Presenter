@@ -16,6 +16,7 @@ export interface WebsiteSong {
   author: string | null;
   copyright: string | null;
   publicationStatus?: 'published' | 'unpublished' | 'unknown';
+  sourceStatus?: 'published' | 'needs_review' | 'conflict';
   reviewStatus: 'reviewed' | 'unverified';
   warnings: { code: string }[];
   sections: WebsiteSection[];
@@ -96,16 +97,18 @@ function parseSection(value: unknown): WebsiteSection {
 export function parseWebsiteSong(value: unknown): WebsiteSong {
   if (!isRecord(value)) throw new Error('Song has missing or unsupported fields.');
   const keys = ['id', 'version', 'revision', 'title', 'titleTamil', 'author', 'copyright',
-    'reviewStatus', 'warnings', 'sections', 'publicationStatus'];
+    'reviewStatus', 'warnings', 'sections', 'publicationStatus', 'sourceStatus'];
   if (Object.keys(value).some((key) => !keys.includes(key)) ||
-      keys.slice(0, -1).some((key) => !Object.prototype.hasOwnProperty.call(value, key))) {
+      keys.slice(0, -2).some((key) => !Object.prototype.hasOwnProperty.call(value, key))) {
     throw new Error('Song has missing or unsupported fields.');
   }
   const song = value;
   const publicationStatus = song.publicationStatus === undefined ? 'unknown' : song.publicationStatus;
+  const sourceStatus = song.sourceStatus === undefined ? undefined : song.sourceStatus;
   if (!Number.isSafeInteger(song.version) || typeof song.version !== 'number' || song.version < 1 ||
       (song.reviewStatus !== 'reviewed' && song.reviewStatus !== 'unverified') ||
       (publicationStatus !== 'published' && publicationStatus !== 'unpublished' && publicationStatus !== 'unknown') ||
+      (sourceStatus !== undefined && sourceStatus !== 'published' && sourceStatus !== 'needs_review' && sourceStatus !== 'conflict') ||
       !Array.isArray(song.sections) || song.sections.length > 1000 ||
       !Array.isArray(song.warnings) || song.warnings.length > 1000) {
     throw new Error('Song version, review status, sections or warnings are invalid.');
@@ -118,7 +121,8 @@ export function parseWebsiteSong(value: unknown): WebsiteSong {
     titleTamil: nullableString(song.titleTamil, 'Tamil title', 4096),
     author: nullableString(song.author, 'Author', 4096),
     copyright: nullableString(song.copyright, 'Copyright', 4096),
-    publicationStatus,
+    ...(Object.prototype.hasOwnProperty.call(song, 'publicationStatus') ? { publicationStatus } : {}),
+    ...(sourceStatus !== undefined ? { sourceStatus } : {}),
     reviewStatus: song.reviewStatus,
     warnings: song.warnings.map((value: unknown) => {
       const warning = object(value, ['code'], 'Warning');
@@ -179,7 +183,8 @@ export function websiteSlides(sections: readonly WebsiteSection[]): WebsiteSlide
 function sameSong(left: WebsiteSong, right: WebsiteSong): boolean {
   const fields = (song: WebsiteSong) => [
     song.id, song.version, song.revision, song.title, song.titleTamil, song.author, song.copyright,
-    song.publicationStatus ?? 'unknown', song.reviewStatus, song.warnings.map((warning) => warning.code),
+    song.publicationStatus ?? 'unknown', song.sourceStatus ?? 'unknown', song.reviewStatus,
+    song.warnings.map((warning) => warning.code),
     song.sections.map((section) => [section.kind, section.label, section.text]),
   ];
   return JSON.stringify(fields(left)) === JSON.stringify(fields(right));

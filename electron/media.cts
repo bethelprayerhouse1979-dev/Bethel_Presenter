@@ -5,7 +5,7 @@ import fs = require('node:fs/promises');
 import path = require('node:path');
 import { pipeline } from 'node:stream/promises';
 import { renameWithRetry } from './atomicRename.cjs';
-import { serviceSlots } from '../shared/display';
+import { addedServiceSlots, serviceSlots } from '../shared/display';
 import type { LogoSettings, MediaItem, MediaLibrary, MediaSyncResult, MediaSyncStage, ServiceSlot } from '../shared/display';
 import { getBranchKey, websiteEndpoint } from './branchKey.cjs';
 import { fetchMediaManifest, mediaRequest } from './websiteMedia.cjs';
@@ -19,14 +19,33 @@ const bundled: MediaItem[] = [
   { id: 'default-intro', name: 'Intro · English + Tamil', type: 'video', loop: false, bundled: true },
   { id: 'default-outro-loop', name: 'Outro · loop', type: 'video', loop: true, bundled: true },
   { id: 'default-outro-ending', name: 'Outro · ending', type: 'video', loop: false, bundled: true },
+  { id: 'service-intro-loop', name: 'Intro · worship loop', type: 'video', loop: true, bundled: true },
+  { id: 'service-prayer', name: 'Prayer', type: 'video', loop: true, bundled: true },
+  { id: 'service-offering', name: 'Offering', type: 'video', loop: true, bundled: true },
+  { id: 'service-announcement', name: 'Announcement', type: 'video', loop: true, bundled: true },
+  { id: 'service-testimonies', name: 'Testimonies', type: 'video', loop: true, bundled: true },
+  { id: 'service-gods-word', name: "God's Word", type: 'video', loop: true, bundled: true },
+  { id: 'service-communion', name: 'Communion', type: 'video', loop: true, bundled: true },
+  { id: 'service-dedication', name: 'Child dedication', type: 'video', loop: true, bundled: true },
+  { id: 'service-wedding-banns', name: 'Wedding Banns', type: 'video', loop: true, bundled: true },
+  { id: 'default-background-image', name: 'Default background', type: 'image', loop: false, bundled: true },
+  { id: 'default-background-video', name: 'Default background · video', type: 'video', loop: true, bundled: true },
 ];
 const bundledFiles: Record<string, string> = {
   'default-intro': 'intro.mp4', 'default-outro-loop': 'outro-loop.mp4', 'default-outro-ending': 'outro-ending.mp4',
+  'service-intro-loop': 'service-intro-loop.mp4', 'service-prayer': 'prayer-loop.mp4',
+  'service-offering': 'offering-loop.mp4', 'service-announcement': 'announcement-loop.mp4',
+  'service-testimonies': 'testimonies-loop.mp4', 'service-gods-word': 'gods-word-loop.mp4',
+  'service-communion': 'communion-loop.mp4', 'service-dedication': 'child-dedication-loop.mp4',
+  'service-wedding-banns': 'wedding-banns-loop.mp4', 'default-background-image': 'default-background.png',
+  'default-background-video': 'default-background-video.mp4',
 };
 const defaultLogo: LogoSettings = { style: 'none', position: 'top-right', onMedia: false };
 const emptyAssignments = (): Record<ServiceSlot, string | null> => ({
-  intro: 'default-intro', prayer: null, announcement: null, communion: null,
+  intro: 'service-intro-loop', prayer: 'service-prayer', announcement: 'service-announcement', communion: 'service-communion',
   monthlyPromise: null, yearlyPromise: null, specialNotice: null, outro: 'default-outro-loop',
+  offering: 'service-offering', testimonies: 'service-testimonies', godsWord: 'service-gods-word',
+  dedication: 'service-dedication', weddingBanns: 'service-wedding-banns',
 });
 const dataDir = () => path.join(app.getPath('userData'), 'media');
 const configPath = () => path.join(app.getPath('userData'), 'media-library.json');
@@ -39,7 +58,7 @@ const validLogo = (value: unknown): value is LogoSettings => isRecord(value) &&
   (value.position === 'top-right' || value.position === 'top-left' || value.position === 'bottom-right' || value.position === 'bottom-left') &&
   typeof value.onMedia === 'boolean';
 
-let library: DiskLibrary = { version: 1, items: [], assignments: emptyAssignments(), backgroundId: null, logo: defaultLogo, audio: false };
+let library: DiskLibrary = { version: 1, items: [], assignments: emptyAssignments(), backgroundId: 'default-background-image', logo: defaultLogo, audio: false };
 let queue: Promise<void> = Promise.resolve();
 let syncStage: { token: string; endpoint: string; manifest: MediaManifest; library: string } | null = null;
 const deleting = new Set<string>();
@@ -95,7 +114,8 @@ function validateLibrary(value: unknown): DiskLibrary {
   const ids = new Set([...bundled, ...items].map((item) => item.id));
   const assignments = emptyAssignments();
   for (const slot of serviceSlots) {
-    const id = value.assignments[slot];
+    const stored = value.assignments[slot];
+    const id = stored === undefined && addedServiceSlots.includes(slot) ? null : stored;
     if (!isNullableId(id) || (id !== null && !ids.has(id))) throw new Error('Media library contains an invalid assignment.');
     assignments[slot] = id;
   }
@@ -141,6 +161,7 @@ export async function initializeMedia(): Promise<void> {
     library = validateLibrary(JSON.parse(await fs.readFile(configPath(), 'utf8')) as unknown);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Could not load media library.', { cause: error });
+    library = { version: 1, items: [], assignments: emptyAssignments(), backgroundId: 'default-background-image', logo: defaultLogo, audio: false };
   }
   await recoverMediaSync();
   for (const name of await fs.readdir(dataDir())) {

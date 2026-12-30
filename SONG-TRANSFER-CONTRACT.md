@@ -83,7 +83,20 @@ any song is incompatible or the complete snapshot exceeds 64 MiB. It never
 truncates the song set. Empty snapshots are not used to replace a library;
 normal merge retains existing songs that are absent.
 
-## Website branch media manifest, version 1
+## Website branch media manifest, versions 1 to 3
+
+Presenter first requests `GET /api/presenter/v1/media/manifest?slots=13`. A
+website that does not know that value returns version 1, and Presenter then
+requests `?slots=12`. Version 3 (`?slots=13`) is version 2 plus the
+`weddingBanns` shortcut, with `version: 3`. The website must return each version
+only for its own `slots` value, because older Presenters reject newer ones.
+Under versions 1 and 2, Presenter treats the missing shortcuts as
+`not_managed`. The website does not implement version 3 yet.
+
+Version 1 is described below (the eight shortcuts). Version 2 (`?slots=12`) is
+identical except that `version` is `2` and `shortcuts` also has exactly
+`offering`, `testimonies`, `godsWord` and `dedication`, using the same entry
+shape; `manifestRevision` covers the payload of the version returned.
 
 The authenticated `GET /api/presenter/v1/media/manifest` response has exactly
 `format: "bethel-presenter-media-manifest"`, `version: 1`, `branchId`,

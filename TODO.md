@@ -7,11 +7,30 @@ Where old proposals conflict, this handoff and the current code take priority.
 
 ## Current output, schedule and remote follow-up
 
-- Implemented in source: OBS Studio control as described in
-  [OBS Remote expectations](OBS-REMOTE-EXPECTATIONS.md). This is separate from
+- Stage View is implemented in 0.7.4. Validate third-screen detection and
+  unplug/reconnect, readability at real viewing distances, physical phones,
+  actual Wi-Fi and coexistence with projector, Chat and OBS before service use.
+  Link access reuses Remote approvals and unencrypted HTTP.
+- The unsigned 0.7.4 installer was built from locally cached tools, verified
+  against the tested build, and was not installed or launched.
+- User Management scrolling was corrected in 0.7.3. A disposable-profile test
+  checks mouse-wheel and keyboard access to group creation at 1224 x 728.
+  The unsigned installer was built and verified but not installed or launched.
+- Group Chat and User Management are implemented in source for 0.7.2.
+  Validate physical phones, access approvals, reconnects, screen sizes and
+  coexistence with a real OBS setup before service use. Local HTTP is not
+  encrypted; background push and read/delivery guarantees are not implemented.
+- The unsigned 0.7.2 installer and targeted validation details are recorded in
+  [README.md](README.md); the finished installer has not been installed or run.
+- OBS Studio control is implemented in source for 0.7.1; see
+  [OBS Remote expectations](OBS-REMOTE-EXPECTATIONS.md). It is separate from
   the existing Presenter OBS browser outputs and Projector Mirror.
-- [ ] Verify OBS Remote with actual OBS Studio on Windows: discovery, password,
-  scenes, Studio Mode, audio, streaming, recording and reconnection.
+- The unsigned 0.7.1 test installer and its verification details are recorded
+  in [README.md](README.md). It has not been installed or run.
+- [ ] Validate OBS Remote against real OBS Studio, including local custom-port
+  discovery, scene safety, movable-tab placement, screenshots, audio, stream,
+  Preview source restarts and shared/nested sources, source changes and
+  reconnects. Simulated OBS is not broadcast verification.
 - Implemented in source: neutral song selection, two-press Enter, dismissible
   song messages, phone Schedule drawer and a separate device-access section.
 - Implemented in source: user-selected schedule files, preview/confirmation,
@@ -51,18 +70,6 @@ Where old proposals conflict, this handoff and the current code take priority.
   `release-output-schedule-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe` was
   verified but not installed or run; it shares the identity/version of previous
   0.6.1 builds and may replace them.
-
-## Stage view follow-up
-
-- [x] Stage view on the link, second or third screen with next lyrics, timer and Quick type.
-- [ ] Check it on Windows with two and three real screens, and on a real tablet or TV browser.
-
-## Announcements and phone chat follow-up
-
-- [x] Download announcements from the website, keep them offline and present them.
-- [x] Chat between approved phones and the PC operator.
-- [ ] Add the endpoint in `ANNOUNCEMENTS-CONTRACT.md` to the website and test a real sync.
-- [ ] Check both features on Windows with a projector, OBS lower thirds and real phones.
 
 ## Completed decisions and behavior
 
@@ -320,6 +327,14 @@ below include remaining real-device validation, refinements and open concerns.
 
 ## Remaining validation and future work
 
+- [ ] Provide and validate an offline website-to-Presenter song transfer
+  workflow: produce a compatible Presenter JSON file or safely convert the
+  existing website NDJSON recovery archive, then review and merge it without
+  internet access. Preserve stable song IDs, status, section labels, order and
+  text; exclude Owner-private notes. Normal import must retain absent songs and
+  local edits and flag conflicts for review. The current JSON picker does not
+  accept NDJSON; do not treat renaming the file as conversion. Test with
+  disposable data before relying on the workflow.
 - [ ] Validate the implemented manual, download-only song and media sync
   against a staged hosted website, real private storage and target devices.
   Saving the Windows-protected branch key does not itself verify it.

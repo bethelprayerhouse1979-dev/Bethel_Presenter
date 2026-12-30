@@ -3,7 +3,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import fs = require('node:fs/promises');
 import path = require('node:path');
-import { renameWithRetry } from './atomicRename.cjs';
 import type { BibleEdition, BibleLanguage, BibleLibrary, BibleVerse } from '../shared/display';
 
 const languages: BibleLanguage[] = ['tamil', 'english', 'malayalam', 'hindi', 'telugu'];
@@ -103,11 +102,9 @@ async function loadLibrary(): Promise<Library> {
 }
 
 async function saveLibrary(library: Library): Promise<void> {
-  const temp = `${configPath()}.${randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(temp, JSON.stringify(library), { encoding: 'utf8', flag: 'wx' });
-    await renameWithRetry(temp, configPath());
-  } finally { await fs.rm(temp, { force: true }); }
+  const temp = `${configPath()}.tmp`;
+  await fs.writeFile(temp, JSON.stringify(library), 'utf8');
+  await fs.rename(temp, configPath());
 }
 
 function openBible(file: string): DatabaseSync {
@@ -171,26 +168,19 @@ export async function getBibleLibrary(): Promise<BibleLibrary> {
   return { editions, primaryId: library.primaryId, secondaryId: library.secondaryId, ready: notice === null, notice };
 }
 
-// The change is marked only after a file is chosen, so phones can still present verses while the dialog is open.
-export async function importBible(window: BrowserWindow, language: unknown,
-  change: (action: () => Promise<BibleLibrary>) => Promise<BibleLibrary>): Promise<BibleLibrary | null> {
+export async function importBible(window: BrowserWindow, language: unknown): Promise<BibleLibrary | null> {
   if (!isLanguage(language)) throw new Error('Select a Bible language.');
   const result = await dialog.showOpenDialog(window, {
     title: `Choose ${language} Bible database`, properties: ['openFile'],
     filters: [{ name: 'SQLite Bible database', extensions: ['db', 'sqlite', 'sqlite3'] }],
   });
   if (result.canceled) return null;
-  const file = result.filePaths[0];
-  if (!file) throw new Error('No Bible file was selected.');
-  return change(() => addBible(file, language));
-}
-
-async function addBible(file: string, language: BibleLanguage): Promise<BibleLibrary> {
+  if (!result.filePaths[0]) throw new Error('No Bible file was selected.');
   const library = await loadLibrary();
-  if (library.entries.some((item) => path.resolve(editionPath(item)).toLowerCase() === path.resolve(file).toLowerCase())) {
+  if (library.entries.some((item) => path.resolve(editionPath(item)).toLowerCase() === path.resolve(result.filePaths[0]).toLowerCase())) {
     throw new Error('This Bible file is already in the library.');
   }
-  const entry: Entry = { id: randomUUID(), language, file };
+  const entry: Entry = { id: randomUUID(), language, file: result.filePaths[0] };
   readEdition(entry);
   library.entries.push(entry);
   if (language === 'tamil' && !library.primaryId) library.primaryId = entry.id;

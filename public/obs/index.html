@@ -4,13 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bethel Presenter OBS output</title>
+  <script type="module" src="/obs/announcement.js"></script>
+  <link rel="stylesheet" href="/obs/announcement.css">
   <link rel="stylesheet" href="/obs/output.css">
   <script src="/obs/output.js" defer></script>
 </head>
 <body>
+  <div id="announcement" hidden></div>
+  <div id="media" hidden></div>
   <main id="output" hidden>
     <img id="artwork" alt="">
     <div id="text"><div id="reference"></div><div id="lines"><div class="line" id="primary-slot"><span id="primary"></span></div><div class="line" id="secondary-slot"><span id="secondary"></span></div></div></div>
+    <img id="logo" alt="" hidden>
   </main>
 </body>
 </html>

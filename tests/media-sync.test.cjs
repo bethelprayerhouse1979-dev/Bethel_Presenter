@@ -10,6 +10,7 @@ const path = require('node:path');
 const { _electron: electron } = require('playwright');
 
 const slots = ['intro', 'prayer', 'announcement', 'communion', 'monthlyPromise', 'yearlyPromise', 'specialNotice', 'outro'];
+const addedSlots = ['offering', 'testimonies', 'godsWord', 'dedication'];
 const branch = '123e4567-e89b-42d3-a456-426614174000';
 const mediaId = '223e4567-e89b-42d3-a456-426614174000';
 const extraId = '523e4567-e89b-42d3-a456-426614174000';
@@ -29,8 +30,8 @@ function launchOptions(profile) {
 function fixtureServer() {
   const state = { version: 0, assignment: 'assigned', corrupt: false, overflow: false, truncated: false,
     reject: false, changeAfterDownload: false, includeExtra: false, corruptExtra: false, introExtra: false,
-    large: false, ranged: false, ranges: [], badRange: false, revokeAfterFirst: false };
-  const manifest = () => {
+    large: false, ranged: false, ranges: [], badRange: false, revokeAfterFirst: false, manifestVersion: 1 };
+  const manifest = (version = state.manifestVersion) => {
     const body = state.large ? Buffer.concat([png, Buffer.alloc(21 * 1024 * 1024)]) : Buffer.from(png);
     const item = { id: mediaId, binaryVersion: versions[state.version], metadataRevision: '1',
       name: 'Fictional.png', contentType: 'image/png', sizeBytes: body.length,
@@ -43,14 +44,22 @@ function fixtureServer() {
       ? { state: 'assigned', revision: '1', mediaId: assignedId, binaryVersion: item.binaryVersion }
       : { state: 'unassigned', revision: '2', mediaId: null, binaryVersion: null };
     const media = state.includeExtra ? [item, { ...item, id: extraId, name: 'Second.png' }] : [item];
-    const payload = { format: 'bethel-presenter-media-manifest', version: 1, branchId: branch, media, shortcuts };
+    const payload = { format: 'bethel-presenter-media-manifest', version, branchId: branch, media, shortcuts };
+    if (version >= 2) {
+      for (const slot of addedSlots) shortcuts[slot] = { state: 'not_managed', revision: null, mediaId: null, binaryVersion: null };
+      shortcuts.offering = { state: 'assigned', revision: '1', mediaId, binaryVersion: item.binaryVersion };
+    }
+    if (version === 3) shortcuts.weddingBanns = { state: 'assigned', revision: '1', mediaId, binaryVersion: item.binaryVersion };
     return { body, value: { ...payload, manifestRevision: createHash('sha256').update(JSON.stringify(payload)).digest('hex') } };
   };
   const handler = (request, response) => {
     if (state.reject || request.headers.authorization !== `Bearer ${key}`) { response.writeHead(401); response.end(); return; }
     const current = manifest();
-    if (request.url === '/api/presenter/v1/media/manifest') {
-      response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(current.value)); return;
+    const slotsRequest = /^\/api\/presenter\/v1\/media\/manifest\?slots=(12|13)$/.exec(request.url);
+    if (slotsRequest) {
+      // The real website answers any slot count it does not know with version 1.
+      const known = Number(slotsRequest[1]) === { 1: 0, 2: 12, 3: 13 }[state.manifestVersion];
+      response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(known ? current.value : manifest(1).value)); return;
     }
     const isExtra = request.url === `/api/presenter/v1/media/${extraId}/versions/${versions[state.version]}`;
     if (request.url === `/api/presenter/v1/media/${mediaId}/versions/${versions[state.version]}` || (state.includeExtra && isExtra)) {
@@ -126,6 +135,31 @@ test('media sync downloads large files in authenticated ranges and rejects a wro
     const saved = await fs.readFile(path.join(profile, 'media', `${item.id}.png`));
     assert.equal(saved.length, png.length + 21 * 1024 * 1024);
     assert.deepEqual(saved.subarray(0, png.length), png);
+  } finally {
+    if (app) await app.close();
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
+for (const [version, slot] of [[2, 'offering'], [3, 'weddingBanns']]) test(`media sync applies a version ${version} manifest assignment for ${slot}`, {
+  timeout: 60000, skip: process.platform !== 'win32',
+}, async () => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-media-slots-'));
+  const { state, server } = fixtureServer();
+  state.manifestVersion = version;
+  let app;
+  try {
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    app = await electron.launch(launchOptions(profile));
+    const page = await app.firstWindow();
+    await page.evaluate(({ endpoint, branchKey }) => window.presenter.configureWebsiteSync(endpoint, branchKey),
+      { endpoint: server.fixtureOrigin(), branchKey: key });
+    const stage = await page.evaluate(() => window.presenter.stageWebsiteMediaSync());
+    const result = await page.evaluate(({ token, id, slot }) => window.presenter.applyWebsiteMediaSync(token, [id], [slot]),
+      { token: stage.token, id: mediaId, slot });
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.library.assignments[slot], result.library.items.find((item) => !item.bundled).id);
   } finally {
     if (app) await app.close();
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -226,10 +260,10 @@ test('media sync reviews assignments, retains versions and preserves state on fa
     assert.ok(localId);
     state.version = 1;
     const unchangedStage = await page.evaluate(() => window.presenter.stageWebsiteMediaSync());
-    await page.evaluate(() => window.presenter.assignMedia('prayer', 'default-intro', null));
+    await page.evaluate(() => window.presenter.assignMedia('prayer', 'default-intro', 'service-prayer'));
     await assert.rejects(page.evaluate(({ token, id }) => window.presenter.applyWebsiteMediaSync(token, [id], []),
       { token: unchangedStage.token, id: mediaId }), /local media library changed/);
-    await page.evaluate(() => window.presenter.assignMedia('prayer', null, 'default-intro'));
+    await page.evaluate(() => window.presenter.assignMedia('prayer', 'service-prayer', 'default-intro'));
     const damagedStage = await page.evaluate(() => window.presenter.stageWebsiteMediaSync());
     const localPath = path.join(profile, 'media', `${localId}.png`);
     await fs.writeFile(localPath, Buffer.concat([png, Buffer.from('x')]));
@@ -318,7 +352,7 @@ test('partial media failures retain verified downloads and skip dependent assign
     const result = await page.evaluate(({ token, ids }) => window.presenter.applyWebsiteMediaSync(token, ids, ['intro']),
       { token: stage.token, ids: [mediaId, extraId] });
     assert.equal(result.library.items.filter((item) => !item.bundled).length, 1);
-    assert.equal(result.library.assignments.intro, 'default-intro');
+    assert.equal(result.library.assignments.intro, 'service-intro-loop');
     assert.deepEqual(result.skippedSlots, ['intro']);
     assert.equal(result.failures[0].id, extraId);
     assert.match(result.failures[0].error, /integrity check/);
@@ -330,7 +364,7 @@ test('partial media failures retain verified downloads and skip dependent assign
       { token: retry.token, id: extraId });
     assert.deepEqual(finished.failures, []);
     assert.equal(finished.library.items.filter((item) => !item.bundled).length, 2);
-    assert.notEqual(finished.library.assignments.intro, 'default-intro');
+    assert.notEqual(finished.library.assignments.intro, 'service-intro-loop');
   } finally {
     if (app) await app.close();
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

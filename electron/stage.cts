@@ -3,14 +3,15 @@ import { randomUUID } from 'node:crypto';
 import fs = require('node:fs/promises');
 import path = require('node:path');
 import { pathToFileURL } from 'node:url';
-import { isStageMinutes, isStageNext, isStageOutput, isTimerMode, stageDisplay, stageMessageLimit, stageView } from '../shared/stage';
+import { isStageCorner, isStageLayout, isStageMinutes, isStageNext, isStageOutput, isStagePlacement, isTimerMode, stageDisplay, stageMessageLimit, stageView } from '../shared/stage';
 import type { StageSnapshot, StageState, StageStart, StageTimer, StageTimerMode, StageView } from '../shared/stage';
 import type { ProjectionState } from '../shared/display';
+import { getBibleLibrary, getBibleVerses } from './bible.cjs';
 
 const holdFor = 10_000;
 const session = randomUUID();
 const dist = path.join(__dirname, '..', '..', 'dist');
-let state: StageState = { enabled: false, output: 'link', displayId: null, next: 'stanza', message: '', timer: newTimer('down', 30), notice: null };
+let state: StageState = { enabled: false, output: 'link', displayId: null, next: 'stanza', layout: 'words', corner: 'timer', placement: 'bar', message: '', timer: newTimer('down', 30), notice: null };
 let window: BrowserWindow | null = null;
 let changing = false;
 let epoch = 0;
@@ -20,6 +21,9 @@ let notify: (state: StageState) => void = () => {};
 let view: StageView = stageView(state, null);
 let viewKey = JSON.stringify(view);
 const waiters = new Set<() => void>();
+let bibleKey = '';
+let bibleRevision = 0;
+let bibleNext: StageView['next'] = null;
 
 function newTimer(mode: StageTimerMode, minutes: number): StageTimer { return { mode, seconds: minutes * 60, startedAt: null, elapsed: 0 }; }
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -30,7 +34,7 @@ export function initializeStage(projection: () => ProjectionState, onChange: (st
 }
 export function getStage(): StageState { return state; }
 export function stageChanging(): boolean { return changing; }
-export function stageSnapshot(): StageSnapshot { return { revision: revision(), now: Date.now(), view }; }
+export function stageSnapshot(): StageSnapshot { return { revision: revision(), now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, view }; }
 export function isStageWindow(sender: Electron.WebContents): boolean { return window !== null && !window.isDestroyed() && window.webContents === sender; }
 
 export function wakeStage(): void { for (const wake of [...waiters]) wake(); }
@@ -47,12 +51,48 @@ export function waitForStage(known: string, onClosed: (callback: () => void) => 
 
 // Called for every Live change; sends nothing when the stage would look the same.
 export function refreshStage(): void {
-  view = stageView(state, getProjection());
+  const projection = getProjection();
+  const bible = state.enabled && projection?.status === 'live' ? projection.bible : null;
+  const keyForBible = bible?.location ? JSON.stringify([bible.location, bible.primaryId, bible.secondaryId, bible.verseRole, bible.reference]) : '';
+  if (keyForBible !== bibleKey) {
+    bibleKey = keyForBible;
+    const request = ++bibleRevision;
+    bibleNext = null;
+    if (bible?.location && keyForBible) {
+      const { book, chapter, verse } = bible.location;
+      void (async () => {
+        const library = await getBibleLibrary();
+        if (!library.ready || library.primaryId !== bible.primaryId || library.secondaryId !== bible.secondaryId) throw new Error('Bible settings changed.');
+        const following = (await getBibleVerses(book, chapter)).find((item) => item.number > verse);
+        const text = following ? (bible.verseRole === 'secondary' ? following.secondary : following.primary) : null;
+        if (following && !text) throw new Error('Next verse is unavailable.');
+        return following ? { kind: 'line' as const, label: bible.reference.replace(/(\d+):(\d+)(?=\s*(?:\/|$))/g, `$1:${following.number}`), text: text!.split(/\r?\n/)[0] }
+          : { kind: 'line' as const, label: 'End of chapter', text: '' };
+      })().then((next) => {
+        if (bibleRevision !== request) return;
+        bibleNext = next;
+        refreshStage();
+      }).catch((error: unknown) => {
+        if (bibleRevision !== request) return;
+        console.error('Stage next Bible verse could not be loaded:', error);
+        bibleNext = { kind: 'line', label: 'Next verse unavailable', text: '' };
+        refreshStage();
+      });
+    }
+  }
+  view = stageView(state, projection, bibleNext);
   const key = JSON.stringify(view);
   if (key === viewKey) return;
   viewKey = key; count += 1;
   if (window && !window.isDestroyed()) window.webContents.send('stage:view-changed', stageSnapshot());
   wakeStage();
+}
+
+export function invalidateStageBible(): void {
+  bibleKey = '';
+  bibleRevision += 1;
+  bibleNext = null;
+  refreshStage();
 }
 
 function update(next: Partial<StageState>): StageState {
@@ -73,6 +113,12 @@ function screenLost(target: BrowserWindow, reason: string): void {
 
 export function stageDisplayRemoved(displayId: number): void {
   if (window && state.displayId === displayId) screenLost(window, 'The stage screen disconnected.');
+}
+
+export function reconcileStageDisplay(): void {
+  if (window && state.displayId === screen.getPrimaryDisplay().id) {
+    screenLost(window, 'The stage screen became the primary controls screen.');
+  }
 }
 
 async function openWindow(display: Electron.Display): Promise<BrowserWindow> {
@@ -127,11 +173,7 @@ export async function startStage(value: unknown, projectorDisplayId: number | nu
     update({ enabled: true, output: options.output, displayId: display?.id ?? null, next: options.next, notice: null,
       ...(state.enabled ? {} : { message: '', timer: newTimer(options.mode, options.minutes) }) });
     // Shown without focus, so typing on the PC is not interrupted.
-    if (opened && !reuse) {
-      // The page asked for its content before this window was accepted, and an unchanged view is not sent again.
-      opened.webContents.send('stage:view-changed', stageSnapshot());
-      opened.showInactive();
-    }
+    if (!reuse) opened?.showInactive();
     return state;
   } finally { changing = false; }
 }
@@ -149,6 +191,13 @@ export function setStageNext(value: unknown): StageState {
   requireEnabled();
   if (!isStageNext(value)) throw new Error('Choose the next stanza or its first line.');
   return update({ next: value });
+}
+
+export function setStageLayout(value: unknown): StageState {
+  requireEnabled();
+  if (!isRecord(value) || Object.keys(value).length !== 3 || !isStageLayout(value.layout) ||
+      !isStageCorner(value.corner) || !isStagePlacement(value.placement)) throw new Error('Choose valid Stage display settings.');
+  return update({ layout: value.layout, corner: value.corner, placement: value.placement });
 }
 
 export function setStageMessage(value: unknown): StageState {

@@ -3,6 +3,7 @@ import fs = require('node:fs/promises');
 import path = require('node:path');
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { isProjectionFont } from '../shared/display';
 import type { BackgroundColor, BibleLocation, BibleSlide, DisplayInfo, ProjectionContent, ProjectionState, RecentBibleReference, RemoteCommand, RemoteNavigation, RemoteOutputSettings, SongLive } from '../shared/display';
 import { songContent, songLiveError } from '../shared/songs';
 import { getBibleChapters, getBibleLibrary, getBibleVerses, importBible, initializeDefaultBibles, removeBible, setBibleRoles } from './bible.cjs';
@@ -11,29 +12,51 @@ import { applyStagedSongs, exportSongBackup, exportSongSubmission, getSongs, lis
 import { branchKeyConfigured, removeBranchKey, saveBranchKey } from './branchKey.cjs';
 import { configureWebsiteSync, getWebsiteSyncStatus, stageWebsiteSongSync } from './songSync.cjs';
 import { remoteCodeConfigured, revokeRemoteDevice, saveRemoteCode } from './remoteAccess.cjs';
-import { approveRequest, denyRequest, RemoteActionError, remoteAccessChanged, remoteRunning, remoteStatus, startRemote, stopRemote } from './remoteService.cjs';
-import { chatState, clearChat, onChatChange, sendFromPresenter } from './remoteChat.cjs';
-import { getAnnouncements, syncAnnouncements } from './announcements.cjs';
-import { changeStageTimer, getStage, initializeStage, isStageWindow, refreshStage, setStageMessage, setStageNext, stageChanging, stageDisplayRemoved,
-  stageSnapshot, startStage, stopStage, wakeStage } from './stage.cjs';
+import { approveRequest, denyRequest, getObsRenderStatus, RemoteActionError, remoteAccessChanged, remoteStatus, startRemote, stopRemote } from './remoteService.cjs';
 import { getObsSettings, importObsArtwork, readObsArtwork, saveObsSettings } from './obs.cjs';
 import { applyScheduleFile, openScheduleFile, saveScheduleFile } from './schedules.cjs';
-import { closeObsControl, connectObs, disconnectObs, findObs, forgetObs, getObsControl, obsAction, obsHealth, obsPictures, startObsControl } from './obsControl.cjs';
+import { closeObsControl, connectObs, disconnectObs, findObs, forgetObs, getObsControl, obsAction, obsHealth, obsPictures, restartObsPreview, startObsControl } from './obsControl.cjs';
+import { chatCodeMatches } from './chatAccess.cjs';
+import { approveChat, changeMember, chatStatus, configureChat, createGroup, deleteGroup, denyChat, observeChat, removeInactiveChat, revokeChat, sendPresenter, startChat, stopChat } from './chatService.cjs';
+import { changeStageTimer, getStage, initializeStage, invalidateStageBible, isStageWindow, reconcileStageDisplay, refreshStage, setStageLayout, setStageMessage, setStageNext, stageChanging, stageDisplayRemoved, stageSnapshot, startStage, stopStage, wakeStage } from './stage.cjs';
+import { applyAnnouncements, cleanupAnnouncementAssets, downloadAnnouncementImages, finishAnnouncementSession, getAnnouncements, initializeAnnouncementCache, planAnnouncementDownload, resolveAnnouncementAsset, saveAnnouncementDesign, setAnnouncementCacheMode, setAnnouncementOffline, setAnnouncementPreview, setAnnouncementProtection, stageAnnouncements } from './announcements.cjs';
+import { announcementText, parseAnnouncementLive } from '../shared/announcementPresentation';
+import type { AnnouncementLive } from '../shared/announcements';
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'presenter-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged(['presenter-media', 'presenter-announcement'].map((scheme) => ({ scheme, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } })));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-// Two copies would each keep their own song library in memory and overwrite the other's changes.
-const onlyInstance = app.requestSingleInstanceLock();
-if (!onlyInstance) app.quit();
 let controller: BrowserWindow | null = null;
 let output: BrowserWindow | null = null;
 let outputTransition = false;
 let quitting = false;
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (controller && !controller.isDestroyed()) {
+    if (controller.isMinimized()) controller.restore();
+    controller.focus();
+  }
+});
+let announcementShutdownComplete = false;
+let announcementShutdownStarted = false;
+app.on('will-quit', (event) => {
+  if (announcementShutdownComplete) return;
+  event.preventDefault();
+  if (announcementShutdownStarted) return;
+  announcementShutdownStarted = true;
+  void finishAnnouncementSession().catch((error: unknown) => {
+    dialog.showErrorBox('Announcement images could not be cleared', `Some session images may remain on this computer. Presenter will retry next time it starts.\n\n${String(error)}`);
+  }).finally(() => {
+    announcementShutdownComplete = true;
+    app.quit();
+  });
+});
 app.on('before-quit', () => {
   quitting = true;
   closeObsControl();
+  stopStage();
   void stopRemote().catch(() => console.error('The remote service could not be stopped cleanly.'));
+  void stopChat().catch(() => console.error('The chat service could not be stopped cleanly.'));
 });
 let restoreAfterStop: ProjectionContent | null = null;
 let recentBibleReferences: RecentBibleReference[] = [];
@@ -53,7 +76,9 @@ let projection: ProjectionState = {
 };
 
 function updateProjection(next: Partial<Omit<ProjectionState, 'version'>>): ProjectionState {
+  if (!('announcement' in next) && ['text', 'bible', 'song', 'media'].some((key) => key in next)) next = { ...next, announcement: null };
   projection = { ...projection, ...next, version: projection.version + 1 };
+  refreshStage();
   if (remoteLayoutWaiter && remoteLayoutWaiter.version !== projection.version) {
     const waiter = remoteLayoutWaiter;
     remoteLayoutWaiter = null;
@@ -63,7 +88,6 @@ function updateProjection(next: Partial<Omit<ProjectionState, 'version'>>): Proj
   for (const window of [controller, output]) {
     if (window && !window.isDestroyed()) window.webContents.send('projection:changed', projection);
   }
-  refreshStage();
   return projection;
 }
 
@@ -73,8 +97,11 @@ function validRemoteSettings(value: unknown): value is RemoteOutputSettings {
       !('font' in value.appearance) || !('shadow' in value.appearance) || !('valid' in value)) return false;
   return (value.verse === 'primary' || value.verse === 'secondary' || value.verse === 'both') &&
     (value.reference === 'primary' || value.reference === 'secondary' || value.reference === 'both') &&
-    (value.appearance.font === 'baloo' || value.appearance.font === 'noto' || value.appearance.font === 'inter') &&
-    typeof value.appearance.shadow === 'boolean' && typeof value.valid === 'boolean';
+    isProjectionFont(value.appearance.font) &&
+    typeof value.appearance.shadow === 'boolean' &&
+    (!('showSongLabel' in value.appearance) || typeof value.appearance.showSongLabel === 'boolean') &&
+    (!('secondaryFont' in value.appearance) || value.appearance.secondaryFont === 'same' || isProjectionFont(value.appearance.secondaryFont)) &&
+    typeof value.valid === 'boolean';
 }
 
 function requestRemoteSettings(): Promise<RemoteOutputSettings> {
@@ -102,8 +129,7 @@ async function presentRemote(command: RemoteCommand, authorized: () => Promise<b
     const mediaSettings = getMediaLibrary();
     const backgroundColor: BackgroundColor = mediaSettings.backgroundId === 'solid-cream' ? 'cream' :
       mediaSettings.backgroundId === 'solid-wine' ? 'wine' : 'black';
-    const background = mediaSettings.backgroundId && backgroundColor === 'black' ? await ensureMediaAvailable(mediaSettings.backgroundId)
-      .catch(() => { throw new RemoteActionError('The slide background file is unavailable. Choose another background on the laptop.'); }) : null;
+    const background = mediaSettings.backgroundId && backgroundColor === 'black' ? await ensureMediaAvailable(mediaSettings.backgroundId) : null;
     let update: Partial<Omit<ProjectionState, 'version'>>;
     let navigation: RemoteNavigation;
     if (command.kind === 'bible') {
@@ -126,7 +152,7 @@ async function presentRemote(command: RemoteCommand, authorized: () => Promise<b
       if (!text || text.length > 6002 || text.split(/\r\n|\r|\n/).length > 8 || !reference || reference.length > 300 ||
           reference.split(/\r\n|\r|\n/).length > 2) throw new RemoteActionError('This verse is too long to display.');
       const location = { book: command.book, chapter: command.chapter, verse: command.verse };
-      const bible: BibleSlide = { text, reference, primaryId: primary.id, secondaryId: secondary.id, appearance: settings.appearance,
+      const bible: BibleSlide = { text, reference, primaryId: primary.id, secondaryId: secondary.id, appearance: settings.appearance, verseRole: settings.verse,
         location, translations: { primary: { text: verse.primary, reference: primaryReference }, secondary: { text: verse.secondary, reference: secondaryReference } } };
       update = { status: 'live', text: null, bible, song: null, media: null, background, backgroundColor, logo: mediaSettings.logo,
         pending: { kind: 'bible', bible, background, backgroundColor }, notice: null };
@@ -191,13 +217,20 @@ async function presentRemote(command: RemoteCommand, authorized: () => Promise<b
 async function changeBible<T>(action: () => Promise<T>): Promise<T> {
   bibleChangeEpoch += 1;
   pendingBibleChanges += 1;
-  try { return await action(); } finally { pendingBibleChanges -= 1; }
+  try { return await action(); } finally { pendingBibleChanges -= 1; invalidateStageBible(); }
 }
 
 async function changeRemoteAccess<T>(action: () => Promise<T>): Promise<T> {
   remoteAccessEpoch += 1;
   pendingRemoteAccessChanges += 1;
   try { return await action(); } finally { pendingRemoteAccessChanges -= 1; }
+}
+
+let codeChangeQueue: Promise<void> = Promise.resolve();
+function changeAccessCode<T>(action: () => Promise<T>): Promise<T> {
+  const result = codeChangeQueue.then(action);
+  codeChangeQueue = result.then(() => undefined, () => undefined);
+  return result;
 }
 
 function requireController(event: Electron.IpcMainInvokeEvent): void {
@@ -240,11 +273,7 @@ async function captureMirrorFrame(): Promise<Buffer | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const bytes = await Promise.race([capture, new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        // A capture that never finishes must not block every later frame.
-        if (mirrorCapture === capture) mirrorCapture = null;
-        reject(new Error('Projector capture timed out.'));
-      }, 3000);
+      timer = setTimeout(() => reject(new Error('Projector capture timed out.')), 3000);
     })]);
     if (output !== window || projection.displayId === null || projection.status !== 'live' || projection.version !== version || mirrorCache?.version !== version) {
       throw new Error('Projector output changed during capture.');
@@ -256,7 +285,8 @@ async function captureMirrorFrame(): Promise<Buffer | null> {
 function stopOutput(notice: string | null): ProjectionState {
   if (projection.status !== 'stopped') {
     restoreAfterStop = notice === null && projection.status === 'live'
-      ? projection.media ? { kind: 'media', media: projection.media }
+      ? projection.announcement ? { kind: 'announcement', announcement: projection.announcement }
+        : projection.media ? { kind: 'media', media: projection.media }
         : projection.song ? { kind: 'song', song: projection.song, background: projection.background, backgroundColor: projection.backgroundColor, logo: projection.logo }
         : projection.bible ? { kind: 'bible', bible: projection.bible, background: projection.background, backgroundColor: projection.backgroundColor }
         : projection.text ? { kind: 'text', text: projection.text } : null
@@ -294,7 +324,10 @@ function createController(): void {
   controller = window;
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.webContents.on('render-process-gone', () => stopOutput('Presenter controls closed unexpectedly. Output was stopped.'));
+  window.webContents.on('render-process-gone', () => {
+    stopStage();
+    stopOutput('Presenter controls closed unexpectedly. Output was stopped.');
+  });
   window.on('closed', () => {
     controller = null;
     stopStage();
@@ -317,7 +350,7 @@ async function openOutput(displayId: unknown, preserve: boolean, notice: string 
   const display = displayId === null ? null : screen.getAllDisplays().find((item) => item.id === displayId);
   if (displayId !== null && !display) throw new Error('The selected screen is no longer connected. Refresh and select a screen.');
   if (display && stageChanging()) throw new Error('Stage view is changing. Try again.');
-  if (display && getStage().displayId === display.id) throw new Error('Stage view is using this screen. On the Home page, turn Stage view off or move it first.');
+  if (display && getStage().enabled && getStage().displayId === display.id) throw new Error('Stage view is using this screen. Choose another screen.');
   outputTransition = true;
   const previous = output;
   let window: BrowserWindow;
@@ -343,10 +376,29 @@ async function openOutput(displayId: unknown, preserve: boolean, notice: string 
   }
   window.webContents.setAudioMuted(displayId === null);
   output = window;
-  const restored = restoreAfterStop;
+  let restored = restoreAfterStop;
+  if (restored?.kind === 'announcement') {
+    try {
+      const current = await getAnnouncements();
+      if (output !== window || window.isDestroyed()) throw new Error('Output changed while the previous announcement was being checked.');
+      const previousAnnouncement = restored.announcement;
+      const currentPost = current.snapshot?.announcements.find((post) => post.id === previousAnnouncement.postId);
+      if (!current.connectionMatches || current.snapshot?.sourceId !== previousAnnouncement.sourceId || current.snapshot.branchId !== previousAnnouncement.branchId ||
+          !currentPost || currentPost.revision !== previousAnnouncement.revision || (currentPost.visibility.expiresAt !== null && Date.parse(currentPost.visibility.expiresAt) <= Date.now()) ||
+          previousAnnouncement.slides.some((slide) => slide.imageDigest && !current.availableDigests.includes(slide.imageDigest))) {
+        restored = null;
+        notice = 'The previous announcement changed, expired, was removed, or has unavailable images. Select and confirm a current announcement before sending again.';
+      }
+    } catch (error) {
+      window.close(); output = previous; outputTransition = false;
+      throw new Error('The previous announcement could not be checked before restoring output.', { cause: error });
+    }
+  }
   if (!preserve) updateProjection({
     status: restored ? 'live' : 'blank', displayId,
-    text: restored?.kind === 'text' ? restored.text : restored?.kind === 'song' ? restored.song.slides[restored.song.index].text : null,
+    text: restored?.kind === 'text' ? restored.text : restored?.kind === 'song' ? restored.song.slides[restored.song.index].text :
+      restored?.kind === 'announcement' ? announcementText(restored.announcement.slides[restored.announcement.index]) : null,
+    announcement: restored?.kind === 'announcement' ? restored.announcement : null,
     bible: restored?.kind === 'bible' ? restored.bible : null,
     song: restored?.kind === 'song' ? restored.song : null,
     media: restored?.kind === 'media' ? restored.media : null,
@@ -354,7 +406,7 @@ async function openOutput(displayId: unknown, preserve: boolean, notice: string 
     backgroundColor: restored?.kind === 'bible' || restored?.kind === 'song' ? restored.backgroundColor : 'black',
     logo: restored?.kind === 'song' ? restored.logo : getMediaLibrary().logo,
     playbackId: projection.playbackId + 1,
-    pending: projection.pending, notice: null,
+    pending: projection.pending?.kind === 'announcement' && !restored ? null : projection.pending, notice,
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -396,18 +448,86 @@ async function openOutput(displayId: unknown, preserve: boolean, notice: string 
   } finally { outputTransition = false; }
 }
 
-app.on('second-instance', () => {
-  if (!controller || controller.isDestroyed()) return;
-  if (controller.isMinimized()) controller.restore();
-  controller.focus();
-});
-
 void app.whenReady().then(async () => {
-  if (!onlyInstance) return;
+  await initializeAnnouncementCache();
   await initializeDefaultBibles();
   await initializeMedia();
   const mediaSettings = getMediaLibrary();
   projection = { ...projection, logo: mediaSettings.logo, mediaAudio: mediaSettings.audio };
+  protocol.handle('presenter-announcement', async (request) => {
+    try {
+      const url = new URL(request.url);
+      if (request.method !== 'GET' || url.hostname !== 'asset' || url.search || url.hash || !/^\/[a-f0-9]{64}$/.test(url.pathname)) return new Response(null, { status: 400 });
+      const asset = await resolveAnnouncementAsset(url.pathname.slice(1));
+      if (!asset) return new Response(null, { status: 404 });
+      const bytes = await fs.readFile(asset.path);
+      return new Response(bytes, { headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    } catch {
+      console.error('An announcement image could not be read.');
+      return new Response(null, { status: 500 });
+    }
+  });
+  ipcMain.handle('announcements:get', (event) => { requireController(event); return getAnnouncements(); });
+  ipcMain.handle('announcements:stage', (event) => { requireController(event); return stageAnnouncements(); });
+  ipcMain.handle('announcements:apply', (event, token: unknown, confirmed: unknown) => {
+    requireController(event);
+    return applyAnnouncements(token, confirmed);
+  });
+  ipcMain.handle('announcements:plan', (event, postIds: unknown) => { requireController(event); return planAnnouncementDownload(postIds); });
+  ipcMain.handle('announcements:download', (event, token: unknown) => {
+    requireController(event);
+    return downloadAnnouncementImages(token, (message) => { if (!event.sender.isDestroyed()) event.sender.send('announcements:progress', message); });
+  });
+  ipcMain.handle('announcements:offline', (event, key: unknown, keep: unknown) => { requireController(event); return setAnnouncementOffline(key, keep); });
+  ipcMain.handle('announcements:preview', (event, postId: unknown) => { requireController(event); setAnnouncementPreview(postId); });
+  ipcMain.handle('announcements:design', (event, id: unknown, design: unknown) => { requireController(event); return saveAnnouncementDesign(id, design); });
+  ipcMain.handle('announcements:cache-mode', (event, mode: unknown) => { requireController(event); return setAnnouncementCacheMode(mode); });
+  const announcementDigestsInUse = (): string[] => [projection.announcement, projection.pending?.kind === 'announcement' ? projection.pending.announcement : null,
+    restoreAfterStop?.kind === 'announcement' ? restoreAfterStop.announcement : null]
+    .flatMap((live) => live?.slides.flatMap((slide) => slide.imageDigest ? [slide.imageDigest] : []) ?? []);
+  setAnnouncementProtection(announcementDigestsInUse);
+  ipcMain.handle('announcements:cleanup', (event) => {
+    requireController(event);
+    return cleanupAnnouncementAssets(announcementDigestsInUse());
+  });
+  function presentAnnouncement(announcement: AnnouncementLive): ProjectionState {
+    return updateProjection({ status: 'live', text: announcementText(announcement.slides[announcement.index]), announcement,
+      bible: null, song: null, media: null, background: null, backgroundColor: 'black',
+      pending: { kind: 'announcement', announcement }, notice: null });
+  }
+  ipcMain.handle('projection:announcement', async (event, value: unknown, confirmed: unknown) => {
+    requireController(event);
+    if (!outputAvailable()) throw new Error('Start output before sending an announcement.');
+    const version = projection.version;
+    const next = parseAnnouncementLive(value);
+    const library = await getAnnouncements(), snapshot = library.snapshot;
+    const post = snapshot?.announcements.find((item) => item.id === next.postId);
+    if (!library.connectionMatches || !snapshot || snapshot.sourceId !== next.sourceId || snapshot.branchId !== next.branchId ||
+        !post || post.revision !== next.revision) throw new Error('This announcement was removed, updated, or belongs to another connection. Refresh the workspace.');
+    next.branchName = snapshot.branchName;
+    if (post.visibility.expiresAt && Date.parse(post.visibility.expiresAt) <= Date.now() && confirmed !== true) throw new Error('Confirm sending this expired website-listed announcement first.');
+    const referencedImages = new Set([...(post.kind === 'meetings' && post.poster ? [post.poster.assetId] : []),
+      ...(post.kind === 'gallery' ? post.images.map((image) => image.assetId) : []),
+      ...[post.body.en, post.body.ta].flatMap((doc) => doc?.blocks.flatMap((block) => block.t === 'img' ? [block.imageId] : []) ?? [])]);
+    for (const slide of next.slides) if (slide.imageDigest && (!library.availableDigests.includes(slide.imageDigest) ||
+      !snapshot.assets.some((asset) => asset.sha256 === slide.imageDigest && referencedImages.has(asset.id)))) throw new Error('A required announcement image is not available for this post.');
+    if (!outputAvailable() || projection.version !== version) throw new Error('Output changed before the announcement could be sent. Review and send again.');
+    return presentAnnouncement(next);
+  });
+  ipcMain.handle('projection:announcement-slide', (event, index: unknown) => {
+    requireController(event);
+    if (!outputAvailable() || projection.pending?.kind !== 'announcement') throw new Error('No Live announcement snapshot is available.');
+    const live = projection.pending.announcement;
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || !live.slides[index]) throw new Error('Invalid Live announcement slide.');
+    return presentAnnouncement({ ...live, index });
+  });
+  ipcMain.on('projection:announcement-error', (event, digest: unknown) => {
+    if (event.sender === output?.webContents && typeof digest === 'string' &&
+        projection.announcement?.slides.some((slide) => slide.imageDigest === digest) &&
+        !projection.notice?.startsWith('A frozen announcement image could not')) {
+      updateProjection({ notice: 'A frozen announcement image could not be displayed. Blank output and repair the cache.' });
+    }
+  });
   protocol.handle('presenter-media', async (request) => {
     try {
       const url = new URL(request.url);
@@ -502,11 +622,12 @@ void app.whenReady().then(async () => {
   ipcMain.handle('remote-code:status', (event) => { requireController(event); return remoteCodeConfigured(); });
   ipcMain.handle('remote-code:save', async (event, code: unknown) => {
     requireController(event);
-    return changeRemoteAccess(async () => {
+    return changeAccessCode(() => changeRemoteAccess(async () => {
+      if (await chatCodeMatches(code)) throw new Error('The Remote code must be different from the chat code.');
       const result = await saveRemoteCode(code);
       remoteAccessChanged();
       return result;
-    });
+    }));
   });
   const notifyRemote = () => {
     if (controller && !controller.isDestroyed()) controller.webContents.send('remote:changed');
@@ -532,16 +653,6 @@ void app.whenReady().then(async () => {
     requireController(event);
     return changeRemoteAccess(async () => { await revokeRemoteDevice(id); wakeStage(); notifyRemote(); return remoteStatus(); });
   });
-  onChatChange(() => {
-    if (controller && !controller.isDestroyed()) controller.webContents.send('remote-chat:changed', chatState(remoteRunning()));
-  });
-  ipcMain.handle('remote-chat:get', (event) => { requireController(event); return chatState(remoteRunning()); });
-  ipcMain.handle('remote-chat:send', (event, text: unknown) => {
-    requireController(event);
-    if (!remoteRunning()) throw new Error('Start Remote before sending a message.');
-    sendFromPresenter(text);
-  });
-  ipcMain.handle('remote-chat:clear', (event) => { requireController(event); clearChat(); });
   initializeStage(() => projection, (state) => {
     if (controller && !controller.isDestroyed()) controller.webContents.send('stage:changed', state);
   });
@@ -553,15 +664,28 @@ void app.whenReady().then(async () => {
   });
   ipcMain.handle('stage:stop', (event) => { requireController(event); return stopStage(); });
   ipcMain.handle('stage:next', (event, next: unknown) => { requireController(event); return setStageNext(next); });
-  ipcMain.handle('stage:message', (event, text: unknown) => { requireController(event); return setStageMessage(text); });
+  ipcMain.handle('stage:layout', (event, layout: unknown) => { requireController(event); return setStageLayout(layout); });
+  ipcMain.handle('stage:message', (event, message: unknown) => { requireController(event); return setStageMessage(message); });
   ipcMain.handle('stage:timer', (event, action: unknown) => { requireController(event); return changeStageTimer(action); });
   ipcMain.handle('stage:view', (event) => {
     if (!isStageWindow(event.sender)) requireController(event);
     return stageSnapshot();
   });
-  ipcMain.handle('announcements:get', (event) => { requireController(event); return getAnnouncements(); });
-  ipcMain.handle('announcements:sync', (event) => { requireController(event); return syncAnnouncements(); });
+  observeChat(() => { if (controller && !controller.isDestroyed()) controller.webContents.send('chat:changed'); });
+  ipcMain.handle('chat:status', (event) => { requireController(event); return chatStatus(); });
+  ipcMain.handle('chat:code', (event, code: unknown) => { requireController(event); return changeAccessCode(() => configureChat(code)); });
+  ipcMain.handle('chat:start', (event, address: unknown) => { requireController(event); return startChat(address); });
+  ipcMain.handle('chat:stop', (event) => { requireController(event); return stopChat(); });
+  ipcMain.handle('chat:approve', (event, id: unknown) => { requireController(event); return approveChat(id); });
+  ipcMain.handle('chat:deny', (event, id: unknown) => { requireController(event); return denyChat(id); });
+  ipcMain.handle('chat:revoke', (event, id: unknown) => { requireController(event); return revokeChat(id); });
+  ipcMain.handle('chat:remove-inactive', (event, id: unknown) => { requireController(event); return removeInactiveChat(id); });
+  ipcMain.handle('chat:create-group', (event, name: unknown, memberId: unknown) => { requireController(event); return createGroup(name, memberId); });
+  ipcMain.handle('chat:delete-group', (event, id: unknown) => { requireController(event); return deleteGroup(id); });
+  ipcMain.handle('chat:member', (event, groupId: unknown, memberId: unknown, add: unknown) => { requireController(event); return changeMember(groupId, memberId, add); });
+  ipcMain.handle('chat:send', (event, groupId: unknown, text: unknown) => { requireController(event); return sendPresenter(groupId, text); });
   ipcMain.handle('obs:settings', (event) => { requireController(event); return getObsSettings(); });
+  ipcMain.handle('obs:render-status', (event, slot: unknown) => { requireController(event); return getObsRenderStatus(slot); });
   ipcMain.handle('obs:save', (event, slot: unknown, config: unknown, revision: unknown) => {
     requireController(event); return saveObsSettings(slot, config, revision);
   });
@@ -579,6 +703,7 @@ void app.whenReady().then(async () => {
   ipcMain.handle('obs-control:disconnect', (event) => { requireController(event); return disconnectObs(); });
   ipcMain.handle('obs-control:forget', (event) => { requireController(event); return forgetObs(); });
   ipcMain.handle('obs-control:action', (event, action: unknown) => { requireController(event); return obsAction(action); });
+  ipcMain.handle('obs-control:restart-preview', (event, scene: unknown) => { requireController(event); return restartObsPreview(scene); });
   ipcMain.handle('obs-control:pictures', (event) => { requireController(event); return obsPictures(); });
   ipcMain.handle('obs-control:health', (event) => { requireController(event); return obsHealth(); });
   ipcMain.handle('website-song-sync:status', (event) => { requireController(event); return getWebsiteSyncStatus(); });
@@ -598,7 +723,7 @@ void app.whenReady().then(async () => {
     requireController(event);
     if (!controller) throw new Error('Presenter controls are unavailable.');
     const window = controller;
-    return importBible(window, language, changeBible);
+    return changeBible(() => importBible(window, language));
   });
   ipcMain.handle('bible:remove', (event, id: unknown) => {
     requireController(event);
@@ -698,8 +823,9 @@ void app.whenReady().then(async () => {
         !('primaryId' in value) || typeof value.primaryId !== 'string' || !value.primaryId || value.primaryId.length > 100 ||
         !('secondaryId' in value) || typeof value.secondaryId !== 'string' || !value.secondaryId || value.secondaryId.length > 100 ||
         !('appearance' in value) || !value.appearance || typeof value.appearance !== 'object' ||
-        !('font' in value.appearance) || (value.appearance.font !== 'baloo' && value.appearance.font !== 'noto' && value.appearance.font !== 'inter') ||
-        !('shadow' in value.appearance) || typeof value.appearance.shadow !== 'boolean') {
+        !('font' in value.appearance) || !isProjectionFont(value.appearance.font) ||
+        !('shadow' in value.appearance) || typeof value.appearance.shadow !== 'boolean' ||
+        ('secondaryFont' in value.appearance && value.appearance.secondaryFont !== 'same' && !isProjectionFont(value.appearance.secondaryFont))) {
       throw new Error('This verse or its output settings are invalid or too long to display.');
     }
     let location: BibleLocation | undefined;
@@ -729,11 +855,21 @@ void app.whenReady().then(async () => {
       };
       translations = { primary: part(entries.primary), secondary: part(entries.secondary) };
     }
+    let verseRole: BibleSlide['verseRole'];
+    if ('verseRole' in value && value.verseRole !== undefined) {
+      if (value.verseRole !== 'primary' && value.verseRole !== 'secondary' && value.verseRole !== 'both') {
+        throw new Error('Invalid Bible output language.');
+      }
+      verseRole = value.verseRole;
+    }
     const bible: BibleSlide = {
       text: value.text.trim(), reference: value.reference.trim(), primaryId: value.primaryId, secondaryId: value.secondaryId,
-      appearance: { font: value.appearance.font, shadow: value.appearance.shadow },
+      appearance: { font: value.appearance.font, shadow: value.appearance.shadow,
+        secondaryFont: 'secondaryFont' in value.appearance && (value.appearance.secondaryFont === 'same' ||
+          isProjectionFont(value.appearance.secondaryFont)) ? value.appearance.secondaryFont : 'same' },
       ...(location ? { location } : {}),
       ...(translations ? { translations } : {}),
+      ...(verseRole ? { verseRole } : {}),
     };
     const backgroundId = getMediaLibrary().backgroundId;
     const backgroundColor: BackgroundColor = backgroundId === 'solid-cream' ? 'cream' : backgroundId === 'solid-wine' ? 'wine' : 'black';
@@ -751,15 +887,17 @@ void app.whenReady().then(async () => {
         !('index' in value) || typeof value.index !== 'number' || !Number.isSafeInteger(value.index) || value.index < 0 || value.index >= value.slides.length ||
         ('id' in value && value.id !== undefined && (typeof value.id !== 'string' || !value.id || value.id.length > 200)) ||
         !('appearance' in value) || !value.appearance || typeof value.appearance !== 'object' ||
-        !('font' in value.appearance) || (value.appearance.font !== 'baloo' && value.appearance.font !== 'noto' && value.appearance.font !== 'inter') ||
-        !('shadow' in value.appearance) || typeof value.appearance.shadow !== 'boolean') throw new Error('Invalid song or output settings.');
+        !('font' in value.appearance) || !isProjectionFont(value.appearance.font) ||
+        !('shadow' in value.appearance) || typeof value.appearance.shadow !== 'boolean' ||
+        ('showSongLabel' in value.appearance && typeof value.appearance.showSongLabel !== 'boolean')) throw new Error('Invalid song or output settings.');
     const slides: SongLive['slides'] = value.slides.map((entry: unknown) => {
       if (!entry || typeof entry !== 'object' || !('label' in entry) || typeof entry.label !== 'string' || entry.label.length > 500 ||
           !('text' in entry) || typeof entry.text !== 'string' || !entry.text.trim() || entry.text.length > 100_000) throw new Error('Invalid song slide.');
       return { label: entry.label, text: entry.text };
     });
     const song: SongLive = { ...('id' in value && typeof value.id === 'string' ? { id: value.id } : {}),
-      title: value.title, slides, index: value.index, appearance: { font: value.appearance.font, shadow: value.appearance.shadow } };
+      title: value.title, slides, index: value.index, appearance: { font: value.appearance.font, shadow: value.appearance.shadow,
+        showSongLabel: 'showSongLabel' in value.appearance && value.appearance.showSongLabel === true } };
     const settings = getMediaLibrary();
     const backgroundColor: BackgroundColor = settings.backgroundId === 'solid-cream' ? 'cream' : settings.backgroundId === 'solid-wine' ? 'wine' : 'black';
     const background = settings.backgroundId && backgroundColor === 'black' ? await ensureMediaAvailable(settings.backgroundId) : null;
@@ -791,13 +929,33 @@ void app.whenReady().then(async () => {
     if (!outputAvailable()) throw new Error('Start output or wait for the output change to finish.');
     return updateProjection({ status: 'blank', displayId: projection.displayId, text: null, bible: null, song: null, media: null, background: null, backgroundColor: 'black', pending: projection.pending, notice: null });
   });
+  ipcMain.handle('projection:unblank', async (event): Promise<ProjectionState> => {
+    requireController(event);
+    if (!outputAvailable()) throw new Error('Start output or wait for the output change to finish.');
+    const held = projection.pending;
+    if (projection.status !== 'blank' || !held) throw new Error('There is nothing blanked to show.');
+    const version = projection.version;
+    if (held.kind === 'media') await ensureMediaAvailable(held.media.id);
+    if (!outputAvailable() || projection.version !== version) throw new Error('Output changed. Review it and try again.');
+    if (held.kind === 'announcement') return presentAnnouncement(held.announcement);
+    return updateProjection({ status: 'live',
+      text: held.kind === 'text' ? held.text : held.kind === 'song' ? held.song.slides[held.song.index].text : null,
+      bible: held.kind === 'bible' ? held.bible : null,
+      song: held.kind === 'song' ? held.song : null,
+      media: held.kind === 'media' ? held.media : null,
+      background: held.kind === 'bible' || held.kind === 'song' ? held.background : null,
+      backgroundColor: held.kind === 'bible' || held.kind === 'song' ? held.backgroundColor : 'black',
+      logo: held.kind === 'song' ? held.logo : getMediaLibrary().logo,
+      playbackId: projection.playbackId + 1, notice: null });
+  });
   ipcMain.handle('projection:stop', (event): ProjectionState => {
     requireController(event);
     return stopOutput(null);
   });
   ipcMain.on('projection:layout', (event, version: unknown, tooSmall: unknown, overflow: unknown) => {
     if (!output || event.sender !== output.webContents || version !== projection.version || projection.status !== 'live' ||
-        typeof tooSmall !== 'boolean' || typeof overflow !== 'boolean' || projection.notice?.startsWith('The current media could not')) return;
+        typeof tooSmall !== 'boolean' || typeof overflow !== 'boolean' || projection.notice?.startsWith('The current media could not') ||
+        projection.notice?.startsWith('A frozen announcement image could not')) return;
     if (remoteLayoutWaiter?.version === version) {
       const waiter = remoteLayoutWaiter;
       remoteLayoutWaiter = null;
@@ -838,10 +996,11 @@ void app.whenReady().then(async () => {
   const notifyDisplaysChanged = () => {
     if (controller && !controller.isDestroyed()) controller.webContents.send('displays:changed');
   };
-  screen.on('display-added', notifyDisplaysChanged);
-  screen.on('display-metrics-changed', notifyDisplaysChanged);
+  screen.on('display-added', () => { reconcileStageDisplay(); notifyDisplaysChanged(); });
+  screen.on('display-metrics-changed', () => { reconcileStageDisplay(); notifyDisplaysChanged(); });
   screen.on('display-removed', (_event, display) => {
     stageDisplayRemoved(display.id);
+    reconcileStageDisplay();
     if (projection.displayId === display.id) {
       if (output && !output.isDestroyed()) {
         output.webContents.setAudioMuted(true);

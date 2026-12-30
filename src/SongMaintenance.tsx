@@ -39,7 +39,7 @@ export function SongMaintenance({ onClose, onLibrary }: { onClose: () => void; o
     <p className="muted">Website snapshots and Presenter backups are different files. Neither contains a branch credential.</p>
     {error && <p className="error" role="alert">{error}</p>}{message && <p className="notice" role="status">{message}</p>}
     <div className="song-maintenance-section"><h3>Website song snapshot</h3>
-      <p className="muted">This Presenter accepts version 1 website song snapshots only. Newer formats require a compatible Presenter version.</p>
+      <p className="muted">This Presenter accepts version 1 and version 2 website song snapshots. Unsupported formats are rejected without changing songs.</p>
       <p className="muted">Merge adds and updates by website identity; absent songs and local-only songs remain. Conflicts retain local edits.</p>
       <div className="song-actions"><button className="button button-primary compact" disabled={busy} onClick={() => void run(async () => {
         setStage(null); setStage(await window.presenter.stageWebsiteSongSync());

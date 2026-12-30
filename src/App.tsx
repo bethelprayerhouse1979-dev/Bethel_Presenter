@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { serviceLabels, serviceSlots } from '../shared/display';
-import type { BibleRole, DisplayInfo, MediaLibrary, ProjectionState, SlideAppearance } from '../shared/display';
+import { isProjectionFont } from '../shared/display';
+import type { BibleRole, DisplayInfo, MediaLibrary, ProjectionState, RemoteStatus, SlideAppearance } from '../shared/display';
 import { useProjection } from './useProjection';
 import { BiblePanel } from './BiblePanel';
 import { MediaPanel } from './MediaPanel';
 import { SongsPanel } from './SongsPanel';
 import { Settings } from './Settings';
 import { Home } from './Home';
-import type { SettingsSection, SettingsTab } from './Settings';
+import type { SettingsTab } from './Settings';
 import { StartOutput } from './StartOutput';
-import { AnnouncementsPage } from './AnnouncementsPage';
-import { RemoteChat } from './RemoteChat';
-import { StagePanel } from './StagePanel';
-import { StagePage } from './StagePage';
-import { ObsPage } from './ObsPage';
+import { Connection, ObsPage } from './ObsPage';
 import { ObsQuick } from './ObsQuick';
 import { Shortcuts } from './Shortcuts';
 import type { ShortcutAction } from './Shortcuts';
+import { FloatingChat, UserManagement, useChat } from './Chat';
+import { useObsControl } from './useObsControl';
+import { remoteAddressKey } from './remoteAddress';
+import { StagePanel } from './StagePanel';
+import { StagePage } from './StagePage';
+import { QuickHeader } from './QuickHeader';
+import { Announcements } from './Announcements';
 
 type Theme = 'light' | 'dark';
-type Page = 'home' | 'bible' | 'songs' | 'media' | 'announcements' | 'stage' | 'obs' | 'settings';
+type Page = 'home' | 'bible' | 'songs' | 'media' | 'settings' | 'obs' | 'users' | 'announcements' | 'stage';
 
 function initialTheme(): { theme: Theme; error: string | null } {
   try {
@@ -55,10 +58,14 @@ function initialSlideAppearance(): { value: SlideAppearance; error: string | nul
     if (!stored) return { value: fallback, error: null };
     const parsed: unknown = JSON.parse(stored);
     if (typeof parsed !== 'object' || parsed === null || !('font' in parsed) || !('shadow' in parsed) ||
-        (parsed.font !== 'baloo' && parsed.font !== 'noto' && parsed.font !== 'inter') || typeof parsed.shadow !== 'boolean') {
+        !isProjectionFont(parsed.font) || typeof parsed.shadow !== 'boolean' ||
+        ('secondaryFont' in parsed && parsed.secondaryFont !== 'same' && !isProjectionFont(parsed.secondaryFont)) ||
+        ('showSongLabel' in parsed && typeof parsed.showSongLabel !== 'boolean')) {
       return { value: fallback, error: 'Saved output font settings are invalid. Review them in Output settings.' };
     }
-    return { value: { font: parsed.font, shadow: parsed.shadow }, error: null };
+    return { value: { font: parsed.font, shadow: parsed.shadow,
+      showSongLabel: 'showSongLabel' in parsed && parsed.showSongLabel === true,
+      secondaryFont: 'secondaryFont' in parsed && (parsed.secondaryFont === 'same' || isProjectionFont(parsed.secondaryFont)) ? parsed.secondaryFont : 'same' }, error: null };
   } catch {
     return { value: fallback, error: 'Output font settings could not be loaded on this device.' };
   }
@@ -68,13 +75,10 @@ export function App() {
   const [appearance, setAppearance] = useState(initialTheme);
   const [slideAppearance, setSlideAppearance] = useState(initialSlideAppearance);
   const [page, setPage] = useState<Page>('home');
-  const [songToolbar, setSongToolbar] = useState<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
-  const [sidePanel, setSidePanel] = useState<'chat' | 'stage' | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('Display');
-  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [maintenanceRequest, setMaintenanceRequest] = useState(0);
   const [bibleOutput, setBibleOutput] = useState(initialBibleOutput);
   const verseRole = bibleOutput.verse;
@@ -91,7 +95,18 @@ export function App() {
   const [selectedDisplay, setSelectedDisplay] = useState<number | null>(null);
   const [displayError, setDisplayError] = useState<string | null>(null);
   const [loadingDisplays, setLoadingDisplays] = useState(false);
-  const [remoteRunning, setRemoteRunning] = useState<boolean | null>(null);
+  const [remote, setRemote] = useState<RemoteStatus | null>(null);
+  const [remoteError, setRemoteError] = useState('');
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [obsPopup, setObsPopup] = useState(false);
+  const [obsQuickOpen, setObsQuickOpen] = useState(false);
+  const [stageOpen, setStageOpen] = useState(false);
+  const obsPopupRef = useRef<HTMLDivElement>(null);
+  const [requestNotice, setRequestNotice] = useState('');
+  const knownRequests = useRef<Set<string>>(new Set());
+  const chat = useChat();
+  const obs = useObsControl();
+  const remoteRunning = remote?.running ?? null;
   const [draft, setDraft] = useState('Welcome to Bethel Prayer House');
   const [actionError, setActionError] = useState<string | null>(null);
   const [mediaLibrary, setMediaLibrary] = useState<MediaLibrary | null>(null);
@@ -102,19 +117,42 @@ export function App() {
   const displayRequest = useRef(0);
   const { projection, error: projectionError, accept } = useProjection();
 
-  useEffect(() => {
-    let activeEffect = true;
-    let request = 0;
-    const refresh = () => {
-      const current = ++request;
-      window.presenter.getRemoteStatus().then((status) => {
-        if (activeEffect && current === request) setRemoteRunning(status.running);
-      }).catch(() => { if (activeEffect && current === request) setRemoteRunning(null); });
-    };
-    const unsubscribe = window.presenter.onRemoteChanged(refresh);
-    refresh();
-    return () => { activeEffect = false; unsubscribe(); };
+  const remoteRequest = useRef(0);
+  const refreshRemote = useCallback(() => {
+    const current = ++remoteRequest.current;
+    window.presenter.getRemoteStatus().then((status) => {
+      if (current === remoteRequest.current) { setRemote(status); setRemoteError(''); }
+    }).catch((reason: unknown) => {
+      if (current === remoteRequest.current) { setRemote(null); setRemoteError(`Remote status unavailable: ${String(reason)}`); }
+    });
   }, []);
+  useEffect(() => {
+    const unsubscribe = window.presenter.onRemoteChanged(refreshRemote);
+    refreshRemote();
+    return () => { remoteRequest.current++; unsubscribe(); };
+  }, [refreshRemote]);
+  useEffect(() => {
+    const items = [...(remote?.pending.map((item) => ({ ...item, type: 'Remote' })) ?? []),
+      ...(chat.status?.pending.map((item) => ({ ...item, type: 'Chat' })) ?? [])];
+    const next = new Set(items.map((item) => `${item.type}:${item.id}`));
+    const added = items.find((item) => !knownRequests.current.has(`${item.type}:${item.id}`));
+    knownRequests.current = next;
+    if (added) setRequestNotice(`${added.name} requested ${added.type} access.`);
+  }, [remote?.pending, chat.status?.pending]);
+  useEffect(() => {
+    if (!requestNotice) return;
+    const timer = window.setTimeout(() => setRequestNotice(''), 10000);
+    return () => window.clearTimeout(timer);
+  }, [requestNotice]);
+  useEffect(() => {
+    if (!obsPopup) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (!obsPopupRef.current?.contains(target) && !target.closest?.('[data-tile="obs"]')) setObsPopup(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [obsPopup]);
 
   useEffect(() => window.presenter.onRemoteSettingsRequest((id) => {
     window.presenter.replyRemoteSettings(id, {
@@ -209,14 +247,34 @@ export function App() {
 
   function navigate(next: Page) {
     setPage(next);
-    setSettingsSection(null);
     setMenuOpen(false);
   }
 
-  function openSettings(tab: SettingsTab, section: SettingsSection | null = null) {
-    navigate('settings');
-    setSettingsTab(tab);
-    setSettingsSection(section);
+  async function toggleRemote() {
+    if (!remote || remoteBusy) return;
+    if (remote.running && !window.confirm('Stopping Remote also disconnects OBS browser outputs and Projector Mirror. Continue?')) return;
+    setRemoteBusy(true); setRemoteError('');
+    try {
+      if (remote.running) await window.presenter.stopRemote();
+      else {
+        const address = localStorage.getItem(remoteAddressKey) ?? '';
+        if (!await window.presenter.remoteCodeConfigured() || !remote.addresses.includes(address)) {
+          setSettingsTab('Remote'); navigate('settings'); return;
+        }
+        await window.presenter.startRemote(address);
+      }
+      refreshRemote();
+    } catch (reason) { setRemoteError(`Remote: ${reason instanceof Error ? reason.message : String(reason)}`); }
+    finally { setRemoteBusy(false); }
+  }
+  async function toggleChat() {
+    if (!chat.status || chat.busy) return;
+    if (chat.status.running) { await chat.run(() => window.presenter.stopChat()); return; }
+    let address = '';
+    try { address = localStorage.getItem('bethel-presenter-chat-address') ?? ''; }
+    catch { chat.setError('Could not load the saved Chat address. Choose it in User Management.'); navigate('users'); return; }
+    if (!chat.status.configured || !chat.status.addresses.includes(address)) { navigate('users'); return; }
+    await chat.run(() => window.presenter.startChat(address));
   }
 
   async function shortcut(action: ShortcutAction) {
@@ -224,7 +282,7 @@ export function App() {
     if (action === 'search' || action === 'go-live') {
       if (page !== 'songs') throw new Error('Open Songs to use this shortcut.');
       if (action === 'search') { document.querySelector<HTMLInputElement>('.song-search')?.focus(); return; }
-      const button = songToolbar?.querySelector<HTMLButtonElement>('.song-go-live');
+      const button = document.querySelector<HTMLButtonElement>('.song-go-live');
       if (!button || button.disabled) throw new Error('Go Live is unavailable. Select a supported song and start output.');
       button.click(); return;
     }
@@ -243,68 +301,46 @@ export function App() {
   const selected = displays?.find((display) => display.id === selectedDisplay);
 
   return (
-    <div className="app" data-theme={appearance.theme} data-page={page} data-output={active ? 'open' : 'closed'}>
-      <div className="app-top">
-      <header className="header">
-        <div className="brand">
-          <button type="button" className="icon-button" aria-label="Navigation menu" aria-expanded={menuOpen}
-            onClick={() => { setMenuOpen(!menuOpen); setOutputOpen(false); }}>☰</button>
-          <img src="./assets/logo.png" alt="" className="logo" />
-          <div><p className="brand-name">Bethel Prayer House</p><p className="brand-product">PRESENTER</p></div>
-        </div>
-        <div className="header-actions">
-          <button type="button" role="switch" aria-label="Dark mode" aria-checked={appearance.theme === 'dark'}
-            className="theme-control" onClick={changeTheme}><span>Dark</span><span className="switch-track" aria-hidden="true"><span /></span></button>
-          <div className="output-indicator" aria-live="polite">
-            <span className={`output-status status-${projection?.status ?? 'stopped'}`}>
-              {projection?.status === 'live' ? 'LIVE' : projection?.status === 'blank' ? 'BLANK' : 'OUTPUT CLOSED'}
-            </span>
-            {active && <span className="output-status">{projection?.displayId === null ? 'OBS & REMOTE ONLY' : 'PROJECTOR + OBS & REMOTE'}</span>}
-            {active && <span className="output-status">{remoteRunning === null ? 'SERVICE STATUS UNKNOWN' : remoteRunning ? 'REMOTE SERVICE ON' : 'REMOTE SERVICE OFF'}</span>}
-          </div>
-          {!active ? (
-            <button type="button" className="button button-primary" disabled={busy || !projection || loadingDisplays}
-              onClick={() => { setOutputOpen(false); setMenuOpen(false); setStartOpen(true); }}>
-              Start output
-            </button>
-          ) : (
-            <>
-              {projection?.displayId === null && <button type="button" className="button button-outline" disabled={busy}
-                onClick={() => { setOutputOpen(false); setMenuOpen(false); setStartOpen(true); }}>Add projector</button>}
-              <button type="button" className="button button-outline" disabled={busy || projection?.status !== 'live'}
-                onClick={() => void perform(() => window.presenter.blankProjection())}>Blank output</button>
-              <button type="button" className="button button-outline" disabled={busy}
-                onClick={() => void perform(() => window.presenter.stopProjection())}>Stop output</button>
-            </>
-          )}
-          <button type="button" className="icon-button" aria-label="Output settings" aria-expanded={outputOpen}
-            onClick={() => { setOutputOpen(!outputOpen); setMenuOpen(false); }}>⋯</button>
-        </div>
-      </header>
-      <nav className={`service-bar${page === 'songs' ? ' song-service-bar' : ''}`} aria-label="Service shortcuts">
-        <div className="service-list">
-        {serviceSlots.map((slot) => {
-          const item = mediaLibrary?.items.find((entry) => entry.id === mediaLibrary.assignments[slot]);
-          return <button type="button" className="button button-outline compact" key={slot} disabled={!active || busy || !item}
-            aria-pressed={Boolean(active && item && projection?.media?.id === item.id)}
-            title={!item ? `No ${serviceLabels[slot]} media assigned` : !active ? 'Start output first' : item.name}
-            onClick={() => item && void perform(() => window.presenter.showMedia(item.id))}>{serviceLabels[slot]}</button>;
-        })}
-        </div>
-        <div className="service-song-controls" ref={setSongToolbar} hidden={page !== 'songs'} />
-      </nav>
-      </div>
+    <div className="app" data-theme={appearance.theme}>
+      <QuickHeader theme={appearance.theme} changeTheme={changeTheme} menuOpen={menuOpen} goHome={() => navigate('home')}
+        toggleMenu={() => { setMenuOpen(!menuOpen); setOutputOpen(false); }} projection={projection} busy={busy} perform={perform}
+        startOutput={() => { setOutputOpen(false); setMenuOpen(false); setStartOpen(true); }} startDisabled={busy || !projection || loadingDisplays}
+        library={mediaLibrary} openMedia={() => navigate('media')}
+        remote={{ on: Boolean(remote?.running), disabled: !remote || remoteBusy, error: Boolean(remoteError || remote?.error),
+          label: `Remote ${remote ? remote.running ? 'on · turn off' : 'off · turn on' : 'status unknown'}`,
+          description: `Remote ${remote ? remote.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => void toggleRemote() }}
+        obs={{ on: obs.state?.connection === 'connected', lost: obs.state?.connection === 'reconnecting', disabled: !obs.state || obs.busy,
+          error: Boolean(obs.error || obs.state?.error), label: `OBS ${obs.state?.connection ?? 'unknown'}`, description: `OBS ${obs.state?.connection ?? 'unknown'}`,
+          toggle: () => {
+            if (obs.state?.connection === 'connected') {
+              if (window.confirm('Disconnect Presenter from OBS? Streaming and recording in OBS will continue.')) void obs.run(() => window.presenter.disconnectObs());
+            } else setObsPopup(!obsPopup);
+          } }}
+        obsPopover={obsPopup && obs.state && <div className="header-popover" ref={obsPopupRef}><div className="panel-header"><strong>OBS connection</strong>
+          <button type="button" className="icon-button" aria-label="Close OBS connection" onClick={() => setObsPopup(false)}>×</button></div>
+          {obs.error && <p className="error" role="alert">{obs.error}</p>}
+          <Connection state={obs.state} run={obs.run} busy={obs.busy} /></div>}
+        chat={{ on: Boolean(chat.status?.running), disabled: !chat.status || chat.busy, error: Boolean(chat.error || chat.status?.error),
+          label: `Chat ${chat.status ? chat.status.running ? 'on · turn off' : 'off · turn on' : 'status unknown'}`,
+          description: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => void toggleChat() }}
+        requests={(remote?.pending.length ?? 0) + (chat.status?.pending.length ?? 0)}
+        openRequests={() => { setRequestNotice(''); navigate('users'); }} openStage={() => navigate('stage')}
+        openOutputSettings={() => { setOutputOpen(true); setMenuOpen(false); }} />
 
       {menuOpen && <nav className="drawer navigation-drawer" aria-label="Main navigation">
         <div className="drawer-heading"><h2>Navigate</h2><button className="icon-button" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)}>×</button></div>
         <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>Home</button>
+        <hr />
         <button type="button" aria-current={page === 'bible' ? 'page' : undefined} onClick={() => navigate('bible')}>Bible</button>
-        <button type="button" aria-current={page === 'media' ? 'page' : undefined} onClick={() => navigate('media')}>Media</button>
-        <button type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Settings</button>
         <button type="button" aria-current={page === 'songs' ? 'page' : undefined} onClick={() => navigate('songs')}>Songs</button>
-        <button type="button" aria-current={page === 'announcements' ? 'page' : undefined} onClick={() => navigate('announcements')}>Announcements</button>
-          <button type="button" aria-current={page === 'stage' ? 'page' : undefined} onClick={() => navigate('stage')}>Stage View</button>
+        <button type="button" aria-current={page === 'media' ? 'page' : undefined} onClick={() => navigate('media')}>Media</button>
+        <button type="button" aria-current={page === 'announcements' ? 'page' : undefined} onClick={() => navigate('announcements')}>Bethel Announcements</button>
+        <hr />
+        <button type="button" aria-current={page === 'stage' ? 'page' : undefined} onClick={() => navigate('stage')}>Stage View</button>
         <button type="button" aria-current={page === 'obs' ? 'page' : undefined} onClick={() => navigate('obs')}>OBS Remote</button>
+        <hr />
+        <button type="button" aria-current={page === 'users' ? 'page' : undefined} onClick={() => navigate('users')}>User Management</button>
+        <button type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Settings</button>
       </nav>}
 
       {outputOpen && <aside className="drawer output-drawer" aria-labelledby="output-settings-title">
@@ -343,41 +379,60 @@ export function App() {
           <label className="select-label">Output font
             <select value={slideAppearance.value.font} onChange={(event) => {
               const value = event.target.value;
-              if (value === 'baloo' || value === 'noto' || value === 'inter') changeSlideAppearance({ ...slideAppearance.value, font: value });
+              if (isProjectionFont(value)) changeSlideAppearance({ ...slideAppearance.value, font: value });
             }}>
-              <option value="baloo">Baloo Thambi 2</option><option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option>
+              <option value="baloo">Baloo Thambi 2</option><option value="baloo-classic">Baloo Thambi (classic)</option>
+              <option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option>
             </select>
           </label>
+          {page === 'bible' && <label className="select-label">Secondary Bible font
+            <select value={slideAppearance.value.secondaryFont ?? 'same'} onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'same' || isProjectionFont(value)) changeSlideAppearance({ ...slideAppearance.value, secondaryFont: value });
+            }}>
+              <option value="same">Use primary font</option><option value="baloo">Baloo Thambi 2</option>
+              <option value="baloo-classic">Baloo Thambi (classic)</option><option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option>
+            </select>
+          </label>}
           <label className="confirmation"><input type="checkbox" checked={slideAppearance.value.shadow}
             onChange={(event) => changeSlideAppearance({ ...slideAppearance.value, shadow: event.target.checked })} />
             <span>Subtle text shadow (off by default)</span>
           </label>
+          <label className="confirmation"><input type="checkbox" checked={slideAppearance.value.showSongLabel === true}
+            onChange={(event) => changeSlideAppearance({ ...slideAppearance.value, showSongLabel: event.target.checked })} />
+            <span>Show song section label on projector</span>
+          </label>
         </div>
       </aside>}
 
-      {(appearance.error || slideAppearance.error || bibleOutput.error || actionError || projectionError || projection?.notice) &&
-        <div className="global-messages" role="status">{[appearance.error, slideAppearance.error, bibleOutput.error, actionError, projectionError, projection?.notice].filter(Boolean).map((message) => <p className="warning" key={message}>{message}</p>)}</div>}
+      {(appearance.error || slideAppearance.error || bibleOutput.error || actionError || projectionError || projection?.notice || remoteError || chat.error || obs.error) &&
+        <div className="global-messages" role="status">{[appearance.error, slideAppearance.error, bibleOutput.error, actionError, projectionError, projection?.notice, remoteError, chat.error, obs.error].filter(Boolean).map((message) => <p className="warning" key={message}>{message}</p>)}</div>}
+      {requestNotice && <button className="access-request-toast" onClick={() => { setRequestNotice(''); navigate('users'); }}>{requestNotice} · Review</button>}
 
       <main className={`workspace-content${page === 'songs' ? ' workspace-content-songs' : page === 'home' ? ' workspace-content-home' : ''}`}>
-        {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')} openObs={() => navigate('obs')} openAnnouncements={() => navigate('announcements')}
-          openMedia={() => navigate('media')} openStage={() => navigate('stage')} openChat={() => setSidePanel('chat')} openRemote={() => openSettings('Remote')}
-          openOutputs={() => openSettings('Remote', 'outputs')} openDevices={() => openSettings('Remote', 'devices')} openSettings={() => openSettings('Display')} />}
-        {page === 'stage' && <StagePage displays={displays} projectorDisplayId={projection?.displayId ?? null} openControls={() => setSidePanel('stage')} />}
+        {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')}
+          openAnnouncements={() => navigate('announcements')} openMedia={() => navigate('media')} openStage={() => navigate('stage')}
+          openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} openObs={() => navigate('obs')}
+          openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} openChat={() => navigate('users')}
+          openDevices={() => navigate('users')} openSettings={() => navigate('settings')} />}
+        {page === 'stage' && <StagePage displays={displays} projectorDisplayId={projection?.displayId ?? null} openControls={() => setStageOpen(true)} />}
         <div className="bible-page" hidden={page !== 'bible'}>
           <BiblePanel busy={busy} perform={perform} verseRole={verseRole} setVerseRole={setVerseRole}
             referenceRole={referenceRole} setReferenceRole={setReferenceRole} projection={projection} appearance={slideAppearance.value}
-            onManageBibles={() => openSettings('Bible')} />
+            onManageBibles={() => { setSettingsTab('Bible'); navigate('settings'); }} />
         </div>
         <div className="songs-page-container" hidden={page !== 'songs'}>
           <SongsPanel busy={busy} perform={perform} projection={projection} active={Boolean(active)} appearance={slideAppearance.value} mediaLibrary={mediaLibrary}
-            toolbarTarget={songToolbar} visible={page === 'songs'} maintenanceRequest={maintenanceRequest} />
+            maintenanceRequest={maintenanceRequest} visible={page === 'songs'} />
         </div>
+        <Announcements projection={projection} perform={perform} busy={busy} visible={page === 'announcements'}
+          openConnection={() => { setSettingsTab('Sync'); navigate('settings'); }} />
         {page === 'media' && <MediaPanel library={mediaLibrary} busy={busy || mediaBusy} active={Boolean(active)}
           perform={perform} performMedia={performMedia} />}
-        {page === 'announcements' && <AnnouncementsPage projection={projection} active={Boolean(active)} busy={busy} perform={perform}
-          appearance={slideAppearance.value} mediaLibrary={mediaLibrary} openSync={() => openSettings('Sync')} />}
-        {page === 'obs' && <ObsPage openOutputs={() => openSettings('Remote', 'outputs')} />}
-        {page === 'settings' && <Settings initialTab={settingsTab} initialSection={settingsSection} displays={displays} selectedDisplay={selectedDisplay}
+        {page === 'obs' && <ObsPage openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
+        {page === 'users' && <UserManagement chat={chat} remote={remote} remoteRefresh={refreshRemote}
+          openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
+        {page === 'settings' && <Settings initialTab={settingsTab} displays={displays} selectedDisplay={selectedDisplay}
           setSelectedDisplay={setSelectedDisplay} displayError={displayError} loadingDisplays={loadingDisplays} refreshDisplays={refreshDisplays}
           active={Boolean(active)} busy={busy} projection={projection} perform={perform}
           verseRole={verseRole} setVerseRole={setVerseRole} referenceRole={referenceRole} setReferenceRole={setReferenceRole}
@@ -388,9 +443,9 @@ export function App() {
       {startOpen && <StartOutput displays={displays} selected={selectedDisplay} select={setSelectedDisplay} loading={loadingDisplays}
         error={displayError} refresh={refreshDisplays} projection={projection} remoteRunning={remoteRunning}
         onClose={() => setStartOpen(false)} onStarted={accept} />}
-      {(page === 'bible' || page === 'songs') && <ObsQuick />}
-      <StagePanel open={sidePanel === 'stage'} setOpen={(open) => setSidePanel((current) => open ? 'stage' : current === 'stage' ? null : current)} />
-      <RemoteChat open={sidePanel === 'chat'} setOpen={(open) => setSidePanel((current) => open ? 'chat' : current === 'chat' ? null : current)} stageOpen={sidePanel === 'stage'} />
+      {(page === 'bible' || page === 'songs') && <ObsQuick onOpenChange={setObsQuickOpen} />}
+      <FloatingChat chat={chat} obsOpen={obsQuickOpen} />
+      <StagePanel open={stageOpen} setOpen={setStageOpen} />
       <Shortcuts invoke={shortcut} />
     </div>
   );

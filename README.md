@@ -11,10 +11,194 @@ is not implemented. Configurable keyboard
 shortcuts are supported. Manual song and media downloads require a configured
 website and branch key; production deployment and device testing remain open.
 
+## Bethel Announcements design update (0.7.6)
+
+The approved [original announcement mock](mockups/presenter-announcement-designs.html)
+is now the application presentation baseline. **Overview** provides searchable
+whole-post cards, availability and selected-download planning. **Date range**
+provides inclusive From/Through dates, Sunday-to-Sunday (eight calendar dates),
+ten days including the start, and separate dated/general/no-date groups.
+**Design & Live** uses the real post and the existing persistent per-post design.
+**Decisions & safeguards** explains the workflow; no fictional examples are
+added to the user library.
+
+Generated slides retain the original cream/wine/midnight colours, restrained
+circle/gold decoration, title/date opening placement, large language-specific
+fonts, date boards, per-date overviews and full details. Busy dates retain wider
+tiles, with equal-height neighbours and consistently placed meeting counts.
+Split date cards show the number on this page against the full date total.
+Continuation markers and extra pages preserve content without reducing the
+readable minimum. Supplied images remain uncropped and keep their own lettering.
+Announcement slides use bundled Inter and Baloo Thambi 2 for Tamil in
+preview, projector and C1; this is independent of the Bible and song output
+font settings. When a website title is missing in the selected language,
+Presenter identifies its generic heading as local rather than a translation.
+Image slides retain the lettering in the image.
+
+Changing search, availability or date filters now leaves selected Preview and
+its protected images in place, even when the selected post is outside the list
+filter. Opening another post remains explicit. A successful complete Apply
+still removes a withdrawn selection and blocks resending it. Existing frozen
+Live is unchanged. Download review opens the Overview size panel; the real
+500 MiB planning, verification, partial-success retention, offline protection
+and cleanup mechanisms are unchanged.
+
+Local validation: typecheck/build passed; 15 focused announcement tests passed
+(no failures/skips); seven cached-Chromium check groups passed against the
+actual React/slide code with a fictional in-memory bridge. The latter included
+145 weekly pages across English/Tamil, both screen ratios and text sizes,
+symmetrical date tiles, filter/Preview protection, frozen Live, withdrawal,
+and UI capacity/failure/retry paths. All four views fit 1440/1366/390-pixel
+widths with no page errors or external requests. Bridge checks do not establish
+real downloads or website interoperability. Presenter/Electron, the installer,
+the fictional website, and physical projector/OBS/Stage output were not
+launched or retested for this change. No production data or website files were
+modified; no dependencies were installed.
+
+### Current installer (0.7.6)
+
+[Bethel-Presenter-Setup-0.7.6-x64.exe](release-announcement-design-0.7.6/Bethel-Presenter-Setup-0.7.6-x64.exe)
+is the new unsigned installer (144,626,978 bytes). SHA-256:
+`0D73246F94D6509C57DC217067B5F05C73C13E7A21148D185DE36F7D78A8CD2A`.
+Packaging passed with exit code 0 using existing local Electron, NSIS and
+7-Zip tools, no publishing and Node network requests blocked. No dependencies
+or tools were downloaded. Application executable icon/metadata editing and
+code signing were explicitly skipped to avoid unavailable signing tools.
+
+7-Zip archive testing passed with exit code 0, reporting trailing data after
+the embedded archive. All 87 packaged compiled files match the current build
+byte-for-byte; application version, both Bible databases, three bundled media
+files and font licences were also checked. This verifies packaging, not
+installation or runtime. Keep a backup and the previous installer before
+installing; the application identity is unchanged.
+
+## Previous Bethel Announcements installer (0.7.5)
+
+The unsigned x64 installer is
+[Bethel-Presenter-Setup-0.7.5-x64.exe](release-announcements-ready-0.7.5/Bethel-Presenter-Setup-0.7.5-x64.exe)
+(144,742,211 bytes). SHA-256:
+`E29A601660F5DA56674587559A5592D58F83CA1B3769B4B51D92503A3B7E3CFC`.
+Use this **ready** directory, not the earlier intermediate 0.7.5 build directories.
+Back up existing data and keep the previous installer before installing; this
+unsigned update uses the same application identity and may replace it.
+
+Open **Bethel Announcements** from Home or navigation. In **Settings > Sync**,
+save the existing website origin and Windows-protected branch key. Choose
+**Check website**, review the branch and added/changed/removed counts, then
+**Apply website list**. An empty list requires confirmation. No background
+sync, uploads, public-page scraping or sample announcements are included.
+
+The latest successfully applied complete website list is authoritative:
+absent posts are no longer selectable. Retained metadata or image files never
+make a withdrawn post sendable. Offline content is explicitly last-known;
+Presenter cannot detect new withdrawals without another successful manual
+download. Known-expired posts are hidden from Active and require deliberate
+confirmation in their separate view. Current Live stays frozen.
+
+The current source also supports an inclusive local filter for supplied meeting
+dates, with Sunday-to-Sunday and 10-day shortcuts. General posts have no
+structured event date in v2 and appear separately; meeting posts without dates
+are not presentable. A matching post retains all its supplied occurrences,
+including those outside the range. Weekly window overlaps and shared supplied
+dates are identified separately; neither proves a conflict or complete
+coverage. This filter does not change the website list or Apply behavior.
+These changes are not included in the 0.7.5 installer linked above.
+
+Select an explicit language and cream, wine or midnight template; choose
+16:9/4:3, comfortable/larger text, guided/direct flow and poster/caption options.
+Save a local design per website/branch/post. Guided meeting presentations
+include title/date openings, date-grouped tiles, per-date overviews and full
+details. Multiple simultaneous services remain distinct; crowded dates and
+long text continue across pages rather than becoming tiny or truncated.
+Recurrence and Next come from the website, labelled with its as-of date.
+Posters/gallery images retain their proportions and source order.
+
+Preview navigation/design changes never change Live. Start output, inspect
+Preview and choose **Go Live**; its arrows then navigate that frozen slide set.
+Other Bible/song/media controls retain their existing behavior. Stage receives
+announcement text, not poster artwork; OBS Projector Mirror uses the existing
+congregation output. These integrations have not been runtime-tested for this
+release.
+
+PNG/JPEG files have a separate, visible **500 MiB announcement cache** and do
+not consume the media library's 50 slots. Each file is limited to 20 MiB and
+40 megapixels; bytes, MIME, digest, dimensions and decoding are verified.
+
+In the current source (not the 0.7.5 installer above), **Apply website list**
+saves announcement details only. Tick posts, or filter meeting dates and use
+**Select meetings in range**, then **Review download size** before downloading.
+**Keep this post for offline use** protects its downloaded images. Selected,
+offline, previewed and Live images are never removed to make room. A selection
+that cannot fit is refused with the reason: narrow it or release offline posts.
+Other unused images may be removed to make room; the number is shown first.
+Successful downloads survive failures and restarts; retry by reviewing the size
+again. If website assets have expired, Check and Apply first. Unavailable
+required images block preparation, with an explicit details-only option for
+structured meetings. Cleanup only removes unused app-managed announcement
+files and protects current, offline, previewed and Live images. The latest three successful metadata
+snapshots and branch-scoped local designs persist; historical withdrawn posts
+are not browsable/sendable. Song backups do **not** contain announcements.
+
+The announcement **Image storage** setting defaults to keeping downloaded images
+between sessions. **This session only** removes app-managed announcement image
+files and their offline marks when Presenter closes, including images previously
+marked for offline use. The setting does not remove announcement text, designs,
+songs or media. It does not clear Live or Preview when the setting is changed.
+An interrupted close is retried before Presenter opens next time. Cleanup errors
+are shown; a forced termination or a filesystem error can leave files behind.
+Images are temporarily stored on disk and removal is not secure erasure. They
+may need to be downloaded again and cannot be recovered from the website if no
+longer available. The 500 MiB capacity still applies during each session.
+Presenter permits only one current instance per user profile to protect its
+cache. Close older Presenter versions too before starting this version; versions
+without that safeguard cannot coordinate cleanup.
+
+**Website dependency:** the frozen v2 client contract is documented in
+[the website-agent handoff](WEBSITE-ANNOUNCEMENTS-HANDOFF.md). Its new
+announcement routes were absent from the inspected website source; this
+release does not implement, deploy or verify them. Until the website agent
+provides matching authenticated endpoints, Check reports an error, not success.
+No website source was changed.
+
+For 0.7.5, production typecheck/build and new-test syntax checks passed.
+Packaging used existing local Electron/NSIS/7-Zip tools with network connections
+blocked in the packaging process. The archive data check passed with 7-Zip's
+trailing NSIS data warning. The embedded application archive matched the final
+package; all 86 compiled renderer/Electron files, both bundled Bible databases
+and all three service videos matched the build. The temporary NSIS
+uninstaller-generation helper ran as part of packaging; neither the finished
+installer nor Presenter was installed or launched.
+Application tests were written but not run under the office-laptop restrictions.
+No app/server/browser was launched, no dependencies installed, no real sync or
+library/reset performed, and no physical display/OBS/installer test was run.
+
+## Header and Controls
+
+The header holds the menu, the dark switch, **Blank output** / **Show
+output**, **Start output** / **Stop output** and the LIVE / BLANK / OFF AIR
+state. **Controls** pulls down the service shortcuts (sent straight to Live),
+Remote, OBS, Chat, access requests, Stage view and Output settings. It closes
+after a shortcut or page choice unless pinned.
+
+The service shortcuts run in this order: Intro, Prayer, Offering,
+Announcements, Testimonies, God's Word, Monthly, Communion, Notice, Yearly,
+Dedication, Wedding Banns, Outro. Intro and Outro stay fixed at the two ends. When the others
+do not fit, scroll them with the arrows or mouse wheel; an arrow turns red when
+the Live item is out of view on that side. Fresh profiles have bundled looping
+videos assigned to Intro, Prayer, Offering, Announcement, Testimonies, God's Word,
+Communion, Dedication, Wedding Banns and Outro. Monthly, Notice and Yearly start
+unassigned. The bundled image is the default Bible/song background; a bundled
+background video is also available in **Media**. Bundled items do not count
+toward the 50 local/downloaded file limit. Existing saved assignments and
+backgrounds are not changed; choose bundled items in **Media** if needed.
+
+While an announcement is Live, Lower third C (`/c`) shows the same full page
+as the projector and the other lower thirds stay clear.
+
 ## Settings and keyboard controls (0.6.0)
 
 Settings uses the full workspace width with Display, Bible, Songs, Sync,
-Remote and Keyboard tabs. Service shortcuts are hidden while Settings is open.
+Remote and Keyboard tabs.
 
 - **Display:** screen choice, font/shadow, logo and standalone-video audio,
   private practice text and an explicit Live action.
@@ -54,13 +238,88 @@ remotes may use these assignments; no remote-device discovery is promised.
 Bindings are manually assigned or restored to these defaults; automatic device
 mapping is not implemented.
 
+### Stage View (0.7.4)
+
+Enable Stage View on Home and choose link only, a second screen or a third
+screen. Connect displays in Windows **Extend** mode. Presenter lists the
+detected extra screens by name and resolution; its second/third choices count
+extra screens in detection order and need not match Windows display numbers.
+The projector and Stage cannot use the same screen. If the Stage screen
+disconnects or becomes the primary controls screen, Stage falls back to the
+link and reports the change. Stage always starts off when Presenter opens.
+
+Open **Stage controls** on Home, or use the Stage tab while working. Drag the
+tab to the left, right or bottom edge, or use **Move tab** in its panel; the
+position is remembered and a dropped tab does not cover the OBS tab. Words mode
+follows the current Live snapshot: the next song slide is shown in full or as
+its first line, and the next Bible verse is shown only within the current
+chapter. For bilingual Bible output its preview uses the primary language;
+secondary-only output uses the secondary language. Blank or stopped output
+clears Stage words. Media shows its name rather than playing on Stage.
+
+Choose a corner timer, clock or neither, or switch to big timer-only or
+clock-only mode. The timer counts up or down and continues below zero. Quick
+Type appears immediately, either in the top bar or over the main area until
+cleared; overlay does not change projector or OBS output. A clock or timer
+remains in the corner when its big view is overlaid. Stage text is fitted to
+the available space; a warning on the Stage screen asks for shorter content
+if it cannot fit at the minimum readable size.
+
+The Stage link needs the existing Remote service and Remote View or Control
+approval; there is no separate Stage-only permission. Remote uses unencrypted
+local HTTP: use a trusted staff-only network. If the link disconnects it
+retains its last screen with a warning until it reconnects; check the
+connection before relying on the words. Stage uses the laptop's clock.
+Simulated screens and browser devices were tested, not a physical third
+monitor, phone, projector, Wi-Fi network or OBS installation.
+
+### User Management and group Chat (0.7.2)
+
+Open **User Management** from the navigation menu. Set a Chat code different
+from the Remote code, choose a local IPv4 address and turn Chat on. Share its
+link or QR address and the code separately. Approve or deny requests on the
+Presenter laptop. **Controls** in the header turns Remote and Chat on or off,
+opens the OBS connection or disconnects Presenter from OBS, and shows pending
+requests.
+Disconnecting OBS control does not stop OBS streaming or recording. Stopping
+Remote also disconnects its OBS browser outputs and Projector Mirror.
+
+Remote View/Control and Chat are independent. To link both permissions to one
+entry, approve both on the same browser, use the same IP address for both
+services, then select **Link approved Chat on this browser** on the Remote
+page. Revoking either permission does not revoke the other. Browser storage
+clearing, a different browser or address, code rotation and revocation require
+approval again. Changing the Chat code revokes all Chat approvals; reapproved
+devices must be added to groups again.
+
+Create a named group with at least one approved Chat device (Presenter is the
+other member). Add devices with the selector or drag and drop. New members
+see only messages sent after joining; disconnected members can catch up while
+Presenter remains open. Remove members, delete groups, or forget revoked
+devices after removing them from all groups. The Chats button opens the group
+list, with up to two conversations and recent minimized group buttons.
+Opening the OBS quick panel minimizes open Chat windows.
+
+Groups, approvals and the Chat code are stored locally using Windows-protected
+storage. The code and approvals are not included in song backups. Chat
+messages are memory-only, limited to 200 per group, and disappear when
+Presenter closes. Turning Chat off retains the current session's messages and
+groups. The phone page shows in-page alerts while open; background push,
+read receipts and delivery guarantees are not implemented. If a send fails,
+check the conversation before retrying.
+
+Chat uses unencrypted local HTTP on port 47837; Remote uses port 47836.
+Codes, sessions and message contents can be observed on the network. Use a
+restricted staff-only network and confirm firewall settings. The loopback
+address works only on the Presenter computer. Chat has been exercised with
+isolated simulated browser devices, not physical phones or a real Wi-Fi network.
+
 ### Local remote, OBS and mirror
 
-Set a code under **Settings > Remote**, then use the switch on the Home
-**Presenter Remote** card or Settings to start the service. The card asks for a
-network address on first use and remembers the selection on this PC; click
-**Off** or **On** beside the switch to change the address, copy the link or see
-the QR code. Stopping Remote also disconnects OBS and Mirror.
+Set a code under **Settings > Remote**, then use the Home Remote switch or
+Settings to start the service. The Home card asks for a network address on
+first use and remembers the selection on this PC; select a new address if it
+becomes unavailable. Stopping Remote also disconnects OBS and Mirror.
 Scan the displayed QR with the phone camera or open the `/remote` URL
 manually. The QR contains only the address; enter the code on the phone and
 approve the request as Control or View on the laptop. A loopback address works
@@ -81,17 +340,34 @@ Remote**. Apply saves its draft; Restore defaults affects only the selected
 draft until Apply. Refresh republishes the applied settings. Imported PNGs
 are copied into Presenter-managed storage. Bible language choices are
 independent of projector output; songs show the complete slide as written.
+The **Centred lower bar**, **Bilingual lower bar** and **Right-side panel**
+buttons load the approved layouts into the selected draft; Apply is required.
+Their shapes are built into Presenter and remain transparent outside the
+shape. Position, width, height, shape, opacity, font and Bible language layout
+can be adjusted. Choose the primary and secondary Bible fonts separately; the
+presets use classic Baloo Thambi and Inter respectively. The OBS song section
+label is optional and independent of the projector label. Presets include the
+Presenter logo, which can be turned off in the OBS draft.
 Single-language Bible text is vertically centred in its configured area; two
 languages default to stacked regions and may be configured side by side.
 Existing output drafts and applied layouts are not overwritten on upgrade.
+Legacy v1 OBS settings are read with their existing geometry and appearance;
+the v2 settings file is saved only when a draft is applied or refreshed.
+Older Presenter builds cannot read the saved v2 file. Back up
+`obs\settings.json` from Presenter user data before upgrading if you may
+need to roll back.
 Reference sizing is independent of verse size and only shrinks when needed
 to fit on one line; a reduced-reference warning appears in the source title.
 Blank, Stop and media hide the lower-third output.
 After upgrading, send a Bible verse Live again if an older restored snapshot
 does not contain both translations.
-When an OBS source cannot load artwork, fit text or reach Presenter, it hides
-the output and reports the problem in its browser title or developer console;
-watch the source separately because no warning is overlaid on the broadcast.
+Text shrinks to preserve the entire slide; very long text can be too small to
+read. Settings shows a warning reported by active sources for the selected
+slot; the browser-source title and console also report it. If even the minimum
+size cannot fit, or artwork or the connection fails, the source hides the
+output. Reports expire when sources stop responding. They are unauthenticated
+and do not prove OBS is broadcasting; watch the actual output separately
+because warnings are not overlaid on the broadcast.
 
 Use `/mirror` as a picture-only OBS browser source and `/mirror-monitor` in a
 separate operator-visible browser to detect capture failures or stale
@@ -104,93 +380,138 @@ which can leave stale lyrics visible. The monitor warning is not overlaid on
 the broadcast. Test timing, load, transparency, reconnection and failure
 handling on the actual laptop, network, projector and OBS before service use.
 
-### Phone chat
-
-While Remote is on, a **CHAT** tab on the left edge of Presenter opens a short
-chat with the approved phones. Phones have a **Chat** button at the bottom right.
-
-- It is one shared conversation: the PC operator and every approved phone,
-  including view-only ones, can read and write. Unapproved or removed phones cannot.
-- New messages show a count and a short pop-up on both sides. One-tap replies are
-  available. Messages never appear on the projector, OBS outputs or mirror.
-- Messages can be 500 characters and the newest 200 are kept in memory only.
-  **Clear chat** or closing Presenter removes them.
-- A phone gets messages only while the remote page is open and its screen is on.
-- Like the rest of the remote, chat uses unencrypted HTTP on the local network.
-
-### Stage view
-
-A black screen for the singers and speaker. Open **Stage View** from
-the Home page or the menu, turn it on and choose where it shows:
-
-| Choice | Where it shows |
-| --- | --- |
-| Link only | `http://<this PC>:47836/stageview` on a phone, tablet or TV browser |
-| Second screen + link | The first screen beside the one with the controls, and the link |
-| Third screen + link | The next screen after that, and the link |
-
-- **Songs** show the Live slide and, below it, the whole next stanza or only its
-  first line. **Bible** shows the Live verse and reference. When Live is blank or
-  stopped, only the timer and typed message remain.
-- A red **timer** stays in the top right corner. It counts down or up. After zero
-  it keeps counting as a minus time, in white on red.
-- **Quick type** shows each letter on the stage as it is typed, beside the timer.
-  It never appears on the projector, OBS or the phone remote, and stays until cleared.
-- The **STAGE** tab on the left edge opens the timer and Quick type on any page.
-  It turns gold while a message is showing.
-- The link needs Remote to be on. A new device enters the remote code and is
-  approved once, like a phone remote. View-only approval is enough.
-- The projector and Stage view cannot use the same screen. Windows must be set to
-  extend its screens, not duplicate them.
-- If the stage screen is unplugged or closed with Escape, Stage view continues on
-  the link. If a device loses the network, it keeps its last words and says so.
-- Stage view starts off each time; the choices are remembered. Set tablets and
-  TVs not to sleep, because a web page on the local network cannot prevent it.
-
 ### OBS Remote
 
-**OBS Remote** controls OBS Studio 28 or later through its built-in WebSocket
-server. It is separate from the browser outputs above and does not need the
-phone remote to be running. In OBS choose **Tools > WebSocket Server Settings**,
-turn on **Enable WebSocket server** and copy the password from **Show Connect
-Info**. In Presenter open **OBS Remote**, choose **Find OBS** or enter the
-address and port (normally 4455), then connect.
+OBS Remote controls OBS Studio 28+ through its WebSocket server, separately
+from the Presenter lower-third browser sources. Enable the WebSocket server in
+OBS under **Tools > WebSocket Server Settings**, then open **OBS Remote** on
+Home. Find OBS checks the configured local port when it can read the standard
+OBS configuration and checks the entered port on the local network. If it
+cannot find OBS, enter its address and port manually. Discovery is on demand.
 
-- The page offers scenes, Studio Mode, live and preview pictures, streaming,
-  recording, virtual camera, transitions, audio levels, source visibility and
-  OBS health. Starting or stopping the stream, and stopping the recording or
-  virtual camera, asks for confirmation.
-- While connected, an **OBS** tab on the right edge of Bible and Songs opens
-  scene switching and Studio Mode only. Click it or drag it inward; Escape
-  closes it. While open it covers part of the right-hand column.
-- With Studio Mode on, choosing a scene changes Preview only and **Transition
-  Preview to LIVE** sends it out. With Studio Mode off, choosing a scene changes
-  the broadcast immediately.
-- **Find OBS** runs only when pressed. It checks this computer and then the
-  private /24 networks it is joined to, on the entered port.
-- The password is kept in Windows secure storage for the address it was entered
-  for and is never sent to a different address. OBS WebSocket traffic is not
-  encrypted; use a trusted staff-only network.
-- If OBS closes or stops answering, Presenter clears its scene and LIVE details
-  and retries. It never repeats a command after reconnecting.
+The full page provides scenes, Studio Mode, still pictures, stream, recording,
+virtual camera, transition, audio, source visibility and health controls.
+Pictures refresh about once per second and **Refresh picture** requests another;
+they are not a live video monitor. In Studio Mode, select a Preview scene and
+use **Transition Preview to LIVE**. With Studio Mode off, a scene switch changes
+the broadcast immediately without confirmation. Audio and source changes
+may also affect the broadcast immediately.
+OBS can change independently, so verify the actual OBS program output.
 
-This was checked against a simulated OBS server only. Verify it with the actual
-OBS computer, scenes, audio and stream before service use.
+When connected, the OBS tab appears over Bible and Songs. Click to open it or
+drag it to the left, right or bottom edge below the shortcuts. Its position is
+remembered; the open panel also offers keyboard-accessible edge choices. Click
+outside to close the panel; the same click activates the control underneath.
+In Studio Mode, **Restart Preview sources** requests a restart for visible
+FFmpeg/VLC media and a reload for browser sources. Known sources shared with
+Live are skipped, and unsupported or failed sources are reported. This does
+not transition or restart the stream. Browser cache behavior depends on OBS;
+indirect sharing or simultaneous OBS changes can still affect Live.
+The WebSocket connection is unencrypted; use a trusted network. A remembered
+password uses Windows secure storage and is not included in Presenter backups.
+OBS Remote has only been checked against a simulated server; test real OBS,
+audio, sources, reconnection and stream controls before using it in a service.
 
-The latest unsigned x64 test installer, including screen-free output and
-schedule files, is
-`release-output-schedule-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe`
-(SHA-256 `D02706F75B7331BAEDFDEABE7E659B5564750D9FBFDA9C02BE0ED451D43FFF6B`).
+The earlier unsigned 0.7.4 x64 test installer adds Stage View:
+`release-stage-0.7.4\Bethel-Presenter-Setup-0.7.4-x64.exe`
+(SHA-256 `D169D06CD845D8A7C1580231A6E68A2569E2ECD95D2D6EFC25EC2E16DE39ABED`).
+The build and isolated Stage scenarios passed, as did selected Home, Bible,
+song, media, Chat and simulated OBS regression checks. The installer archive
+passed its data check with a trailing NSIS data warning; its application
+archive matched the tested build. It was not installed or launched. It is
+unsigned and may replace the existing installation; back up data and keep the
+previous installer. Physical display, phone, network and OBS tests remain open.
+
+The earlier unsigned 0.7.3 x64 test installer fixes scrolling in User Management:
+`release-chat-0.7.3\Bethel-Presenter-Setup-0.7.3-x64.exe`
+(SHA-256 `B72E0FCEF0613A45571DBCC7478AE5B957C1645754725FB8F2C207C10DFD6328`).
+The build and a disposable-profile Chat test passed, including mouse-wheel and
+keyboard access to group creation at 1224 x 728. The archive data check passed
+with a trailing NSIS data warning, and its application archive matched the
+tested build. The installer was not installed or launched. It is unsigned,
+executable icon/version resource editing was skipped, and it may replace an
+existing installation. Back up your data and keep the previous installer.
+Real phones, OBS and projector were not tested.
+
+The earlier unsigned 0.7.2 x64 test installer is
+`release-chat-0.7.2\Bethel-Presenter-Setup-0.7.2-x64.exe`
+(SHA-256 `48C6C4D1536A5C607CE1426EC8AF424514EDC9858344A34937077AF63B77EAE3`).
+It shares the existing application identity and may replace an installation;
+keep a data backup and the previous installer first. The installer archive
+passed the 7-Zip data check (which reported trailing NSIS data), and its
+application archive matched the packaged, tested build. It was not installed
+or launched. It is unsigned, and executable icon/version resource editing
+was skipped.
+
+The 0.7.2 build passed eight targeted checks covering Chat, QR, Home,
+screen-free output, Bible, Songs, Media and simulated OBS. The complete test
+suite was not rerun. Physical phones, network conditions, real OBS, projector,
+broadcast and installer behavior remain unverified.
+
+The earlier unsigned 0.7.1 x64 test installer is
+`release-obs-0.7.1\Bethel-Presenter-Setup-0.7.1-x64.exe`
+(SHA-256 `3F2828ADCF0B6D839DA92FFACE7E1D7E29684370CD86A851B38A8283E7D54F3D`).
+It shares the existing application identity and may replace an installation;
+keep a data backup and the previous installer first. The installer archive
+passed its integrity check, and its application archive matched the tested
+packaged files. It was not installed or launched. It is unsigned, and executable
+icon/version resource editing was skipped.
+
+The 0.7.1 build passed 16 simulated OBS tests and four targeted output and song
+regressions, including classic Baloo Thambi font loading in the projector and
+OBS lower-third. The full suite was not rerun. Actual OBS, broadcast, projector
+and installer behavior remain unverified. Existing saved appearance settings
+are not changed by this update; select Baloo Thambi (classic) in the applicable
+projector and OBS output settings if desired.
+
+The earlier unsigned 0.7.0 x64 test installer is
+`release-obs-0.7.0-final\Bethel-Presenter-Setup-0.7.0-x64.exe`
+(SHA-256 `36FCAF8808AD038AF506EE76C9906A365B6BA69994F3FA6A237D61BE7F3AC91B`).
+It shares the existing application identity and may replace an installation;
+keep a data backup and the previous installer first. The installer archive
+passed its integrity check, and its embedded application archive matched the
+packaged build. It was not installed or launched. It is unsigned, and executable
+icon/version resource editing was skipped.
+
+The 0.7.0 source passed the build and 13 simulated-OBS tests. Seven targeted
+existing regression tests passed before the final discovery-list adjustment;
+the full suite was not rerun. Actual OBS, broadcast, projector and installer
+behavior remain unverified. The Studio Mode check and scene command are separate
+requests, so an OBS-side mode change can still race with a scene switch. Chat
+and announcements were not included.
+
+The earlier unsigned x64 test installer, including the projector and OBS output
+layouts, is
+`release-verseview-final-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe`
+(SHA-256 `6a1f970e7bcc48e0561b366fc60fcdcd492f6fc654d8c6ac7e1933ba9afd88dc`).
+It shares the identity and version of earlier 0.6.1 builds and may replace an
+existing installation. Keep a backup and the previous installer first. The
+archive passed its integrity check with a 7-Zip trailing-data warning, and its
+application payload and selected files matched the tested build. It was not
+installed or launched.
+
+Five focused projection, song, OBS and screen-free tests passed on the final
+source. Before the final OBS logo adjustment, eight focused projection, song,
+OBS, screen-free, mirror and media tests passed. The Remote Live test passed
+separately after a temporary-profile cleanup error on an earlier run. The full
+suite was not rerun for this revision. The actual OBS application, projector
+and installer remain untested.
+
+The earlier unsigned x64 test installer, including the revised Bible display, is
+`release-display-offline-0.6.1\Bethel-Presenter-Setup-0.6.1-x64.exe`
+(SHA-256 `83182C81863933226190ECC764FF4F610B298760D2333BDEA3216915BC5A3209`).
 It shares the identity and version of earlier 0.6.1 builds and may replace an
 existing installation. Keep a backup and the previous installer first.
 The installer archive passed its integrity check, with 7-Zip reporting trailing
 data, and its application payload matches the tested build. It was not
 installed or launched.
 
-On the final source, the full automated run passed 53 of 54 tests. The
+On the earlier screen-free and schedule source, the full automated run passed 53 of 54 tests. The
 remaining media-sync test failed while removing its disposable Windows
 GPUCache profile after its assertions, and passed when rerun separately.
-Seven focused output, Mirror and schedule tests also passed. Physical phone,
+On the revised Bible-display source, seven focused Bible, song, Remote and OBS
+tests passed, including the complete Esther 8:9 in all three language modes.
+The full suite was not rerun on this revision. Physical phone,
 OBS and projector checks and interaction with the actual Windows file dialogs
 remain untested.
 
@@ -226,7 +547,13 @@ run. Concurrent output-settings changes still need further stress testing.
 separately enabled Remote service for browser sources or phones. The service
 indicator does not confirm OBS is connected or broadcasting. Screen-free mode
 uses a hidden renderer for layout validation, mutes its media audio and cannot
-provide Projector Mirror. Blank and Stop clear the lower thirds. After a
+provide Projector Mirror. Blank and Stop clear the lower thirds. Lower third C
+can optionally show the service shortcuts: in **Settings → Remote → OBS
+outputs**, choose **C1**, tick **Also show service shortcuts** and apply. It is
+off by default. The media assigned to a shortcut then fills `/c` (transparent
+around the picture) with its audio muted, however it was started from
+Presenter; other media stays hidden. A video starts after OBS next checks
+Presenter, so it can run slightly behind the projector. After a
 projector disconnects, Live continues in screen-free mode with a warning;
 the mirror clears and reports that no projector is available. Use **Add
 projector** to attach a screen; showing the current Live item requires
@@ -264,27 +591,6 @@ The installer is not signed; Windows may warn. Application EXE icon/version
 resource editing was skipped to avoid downloading an uncached helper.
 Physical projector readability, real remote devices, installed-app behavior,
 full recovery and website interoperability were unverified at that time.
-
-## Bethel Announcements
-
-**Announcements** downloads the branch's announcements from the church website
-and keeps them on this computer, so they can be shown without internet.
-
-- Save the website address and branch key once in **Settings > Sync**. They are
-  the same ones used for media. Then open **Announcements** and choose **Sync now**.
-- Sync is manual and download-only. It never changes the website or the Live
-  output. If it fails or the computer is offline, the last download is kept.
-- Choose English + Tamil, English or Tamil. A missing language falls back to the
-  one that exists. The first slide has the title, date, time and venue; longer
-  details are split over the following slides.
-- Selecting an announcement only previews it. **Go Live** sends the selected
-  slide to the projector, OBS lower third and phone Live view. While it is Live,
-  Previous, Next and the slide list change the output.
-- Finished announcements move to **Past**.
-
-The website must provide the endpoint in
-[ANNOUNCEMENTS-CONTRACT.md](ANNOUNCEMENTS-CONTRACT.md). Until it does, Sync now
-says that the website does not offer announcements yet.
 
 ## Set up the Bible
 
@@ -335,10 +641,11 @@ output renderer's layout acknowledgement, not physical projector verification.
 2. The first start opens black. Search or browse a
    book and chapter, then select a verse to show it immediately. Browsing books
    or chapters alone never changes the live slide.
-3. **Blank output** turns the screen black. The next verse selection is shown
-   immediately. **Stop output** closes the window. Starting again restores the
-   last live slide, unless stopped while blank. A selection made while stopped
-   does not replace that restored slide.
+3. **Blank output** turns the screen black; **Show output** brings the held
+   content back. A verse selected while blank is shown immediately. **Stop
+   output** asks for a second press (**Sure? Stop**) and closes the window.
+   Starting again restores the last live slide, unless stopped while blank. A
+   selection made while stopped does not replace that restored slide.
 4. A disconnected display switches to screen-free output with a warning. Escape
    or an output failure stops output without restoring its content automatically
    on the next start.
@@ -346,12 +653,20 @@ output renderer's layout acknowledgement, not physical projector verification.
 The chapter-view secondary-language switch does not change projector settings.
 In Output settings, choose primary, secondary or both independently for verse
 text and reference, as well as a font and optional shadow (off by default).
+For the original Baloo Thambi family used by the supplied VerseVIEW files,
+choose **Baloo Thambi (classic)**. Existing font selections remain unchanged.
+Select a different secondary Bible font, such as Inter, when required. For
+songs, **Show song section label on projector** is optional and off by default.
+The chosen label setting is captured with the song when sent Live; changing it
+later affects the next send, not the current snapshot.
 Changed settings and Bible roles apply to the next verse selection, not the
 current live snapshot. The operator can also
 explicitly show a short practice slide from **Settings > Display**.
 
-The projector uses centered, automatically fitted text with a separate
-reference. Very long slides can become difficult to read; the controls warn
+Bible output places the reference at the top and centers the text. When both
+languages are selected, they use separate, independently fitted upper and
+lower regions; long verses remain complete. The subtle text outline improves
+contrast on dark backgrounds. Very long slides can become difficult to read; the controls warn
 when the fitted text is unusually small. Check actual projector readability,
 script rendering and verses before presenting. The previews approximate the
 output and do not replace testing on the target display.
@@ -420,7 +735,7 @@ snapshot; editing, hiding, importing, restoring or resetting songs does not
 change it. Background and logo use the current media settings when a song is
 sent; there are no separate song appearance controls.
 
-**Manage songs** and **Go Live** sit beside the service shortcuts. Schedule,
+**Manage songs** sits below the Library and **Go Live** below the Preview. Schedule,
 Library, Preview and Live have separate selections; the Live pane also marks
 the held song slide when output is blank. On desktop, drag the dividers or use
 their arrow keys to resize the panes.
@@ -538,9 +853,9 @@ Windows rename failures while merging and restoring fictional songs. Song
 storage retries only Windows `EPERM`, `EACCES` and `EBUSY` rename errors, up to
 five attempts with 20/40/80/160 ms waits, without deleting the destination.
 Persistent errors still fail the operation and preserve rollback/history safeguards.
-The existing V4 fonts are included with their OFL licenses. Baloo Thambi 2 is
-used for projector text; VerseVIEW uses the related Baloo Thambi family. No
-fonts were copied from the supplied VerseVIEW archive.
+The bundled fonts include their OFL licenses. Baloo Thambi 2 remains the
+default; the optional original Baloo Thambi font was obtained from the supplied
+VerseVIEW archive.
 
 ### Provisional song-transfer fixture
 

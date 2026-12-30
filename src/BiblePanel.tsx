@@ -79,18 +79,16 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
 
   useEffect(() => {
     let current = true;
-    const reload = (changed: boolean) => {
+    const reload = () => {
       window.presenter.getBibleLibrary().then((next) => {
-        if (current) { acceptLibrary(next); if (changed) setPairRevision((value) => value + 1); }
+        if (current) { acceptLibrary(next); setPairRevision((value) => value + 1); }
       }).catch((reason: unknown) => {
         if (current) setError(`Could not load Bible library: ${failureMessage(reason)}`);
       });
     };
-    // Opening or closing Bible settings alone keeps the chapter being read.
-    const libraryChanged = () => reload(true);
-    reload(false);
-    window.addEventListener(bibleLibraryChanged, libraryChanged);
-    return () => { current = false; window.removeEventListener(bibleLibraryChanged, libraryChanged); };
+    reload();
+    window.addEventListener(bibleLibraryChanged, reload);
+    return () => { current = false; window.removeEventListener(bibleLibraryChanged, reload); };
   }, [settingsOpen]);
 
   const primary = library?.editions.find((edition) => edition.id === library.primaryId && !edition.error);
@@ -190,7 +188,7 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
       referenceRole !== 'secondary' ? `${primary.books[book - 1]} ${suffix}` : null,
       referenceRole !== 'primary' ? `${secondary.books[book - 1]} ${suffix}` : null,
     ].filter(Boolean).join(' / ');
-    const slide: BibleSlide = { text: body, reference, primaryId: primary.id, secondaryId: secondary.id, appearance,
+    const slide: BibleSlide = { text: body, reference, primaryId: primary.id, secondaryId: secondary.id, appearance, verseRole,
       location: { book, chapter, verse: verse.number },
       translations: {
         primary: { text: verse.primary, reference: `${primary.books[book - 1]} ${suffix}` },

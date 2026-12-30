@@ -137,15 +137,18 @@ export function remoteDevices(): Promise<RemoteDevice[]> {
   return serialized(async () => (await readRecord())?.devices.map(({ id, name, role }) => ({ id, name, role })) ?? []);
 }
 
-export function remoteDevice(tokenHash: string): Promise<RemoteDevice | null> {
+export function remoteDeviceRole(tokenHash: string): Promise<RemoteRole | null> {
+  return serialized(async () => {
+    const record = await readRecord();
+    return record?.devices.find((device) => device.tokenHash === tokenHash)?.role ?? null;
+  });
+}
+
+export function remoteDeviceForToken(tokenHash: string): Promise<RemoteDevice | null> {
   return serialized(async () => {
     const device = (await readRecord())?.devices.find((item) => item.tokenHash === tokenHash);
     return device ? { id: device.id, name: device.name, role: device.role } : null;
   });
-}
-
-export async function remoteDeviceRole(tokenHash: string): Promise<RemoteRole | null> {
-  return (await remoteDevice(tokenHash))?.role ?? null;
 }
 
 export function approveRemoteDevice(generation: string, device: RemoteDevice, tokenHash: string): Promise<void> {

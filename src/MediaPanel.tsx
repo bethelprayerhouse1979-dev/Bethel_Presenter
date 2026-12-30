@@ -103,7 +103,8 @@ export function MediaPanel({ library, busy, active, perform, performMedia }: {
             onClick={() => { setSelectedId(item.id); setConfirmDelete(null); setPreviewError(false); setAssignmentReview(null); }}>
             <span className="media-thumb">{item.type === 'image'
               ? <img src={`presenter-media://asset/${item.id}`} alt="" loading="lazy" />
-              : item.bundled ? <img src={item.id === 'default-intro' ? './assets/intro-poster.png' : './assets/outro-poster.png'} alt="" loading="lazy" />
+              : item.id === 'default-intro' || item.id === 'default-outro-loop' || item.id === 'default-outro-ending'
+                ? <img src={item.id === 'default-intro' ? './assets/intro-poster.png' : './assets/outro-poster.png'} alt="" loading="lazy" />
                 : <span aria-hidden="true">▶</span>}</span>
             <strong>{item.name}</strong><small>{item.bundled ? 'Default' : 'Local'} · {item.type}</small>
           </button>)}

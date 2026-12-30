@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs = require('node:fs/promises');
 import path = require('node:path');
 import { isObsSlot, obsArtwork, obsDefaults, obsSlots } from '../shared/obs';
+import { isProjectionFont } from '../shared/display';
 import type { ObsConfig, ObsSettings, ObsSlot } from '../shared/obs';
 
 const directory = () => path.join(app.getPath('userData'), 'obs');
@@ -18,10 +19,12 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function config(value: unknown): ObsConfig {
+function config(value: unknown, legacy = false): ObsConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OBS output settings.');
   const item = value as Record<string, unknown>;
-  const keys = ['graphic', 'graphicName', 'align', 'color', 'bibleLanguage', 'reference', 'layout', 'font', 'x', 'y', 'width', 'size', 'opacity'];
+  const keys = ['graphic', 'graphicName', 'align', 'color', 'bibleLanguage', 'reference', 'layout', 'font', 'x', 'y', 'width', 'size', 'opacity',
+    ...(legacy ? [] : ['secondaryFont', 'songLabel', 'logo', 'surface', 'height']),
+    ...(!legacy && 'serviceMedia' in item ? ['serviceMedia'] : [])];
   const number = (name: string, min: number, max: number) => typeof item[name] === 'number' &&
     Number.isFinite(item[name]) && (item[name] as number) >= min && (item[name] as number) <= max;
   if (Object.keys(item).length !== keys.length || keys.some((key) => !(key in item)) ||
@@ -31,27 +34,38 @@ function config(value: unknown): ObsConfig {
       typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color) ||
       (item.bibleLanguage !== 'primary' && item.bibleLanguage !== 'secondary' && item.bibleLanguage !== 'both') ||
       typeof item.reference !== 'boolean' || (item.layout !== 'stacked' && item.layout !== 'side-by-side') ||
-      (item.font !== 'baloo' && item.font !== 'noto' && item.font !== 'inter') ||
+      !isProjectionFont(item.font) || (legacy && item.font === 'baloo-classic') ||
+      (!legacy && (item.secondaryFont !== 'same' && !isProjectionFont(item.secondaryFont) ||
+        typeof item.songLabel !== 'boolean' || typeof item.logo !== 'boolean' ||
+        (item.surface !== 'none' && item.surface !== 'lower-bar' && item.surface !== 'right-panel') ||
+        !number('height', 5, 100))) ||
+      (item.serviceMedia !== undefined && typeof item.serviceMedia !== 'boolean') ||
       !number('x', 0, 90) || !number('y', 0, 95) || !number('width', 10, 100) || !number('size', 1, 6) || !number('opacity', 0, 100)) {
     throw new Error('Invalid OBS output settings.');
   }
   if ((item.x as number) + (item.width as number) > 100) throw new Error('Text left plus text width cannot exceed 100%.');
+  if (!legacy && (item.y as number) + (item.height as number) > 100) throw new Error('Text top plus text height cannot exceed 100%.');
   return { graphic: item.graphic, graphicName: item.graphicName, align: item.align, color: item.color,
     bibleLanguage: item.bibleLanguage, reference: item.reference, layout: item.layout, font: item.font,
-    x: item.x as number, y: item.y as number, width: item.width as number, size: item.size as number, opacity: item.opacity as number };
+    secondaryFont: legacy ? 'same' : item.secondaryFont as ObsConfig['secondaryFont'],
+    songLabel: legacy ? false : item.songLabel as boolean, logo: legacy ? false : item.logo as boolean,
+    surface: legacy ? 'none' : item.surface as ObsConfig['surface'],
+    x: item.x as number, y: item.y as number, width: item.width as number,
+    height: legacy ? 100 - (item.y as number) : item.height as number, size: item.size as number, opacity: item.opacity as number,
+    ...(item.serviceMedia === true ? { serviceMedia: true } : {}) };
 }
 
 function parse(value: unknown): ObsSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !('version' in value) || value.version !== 1 ||
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !('version' in value) || (value.version !== 1 && value.version !== 2) ||
       !('revision' in value) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
       !('outputs' in value) || !value.outputs || typeof value.outputs !== 'object' || Array.isArray(value.outputs) ||
       Object.keys(value).length !== 3 || Object.keys(value.outputs).length !== obsSlots.length) throw new Error('Invalid OBS settings file.');
   const outputs = {} as Record<ObsSlot, ObsConfig>;
   for (const slot of obsSlots) {
     if (!(slot in value.outputs)) throw new Error('An OBS output is missing from the settings file.');
-    outputs[slot] = config((value.outputs as Record<string, unknown>)[slot]);
+    outputs[slot] = config((value.outputs as Record<string, unknown>)[slot], value.version === 1);
   }
-  return { version: 1, revision: value.revision, outputs };
+  return { version: 2, revision: value.revision, outputs };
 }
 
 async function load(): Promise<ObsSettings> {
@@ -62,7 +76,7 @@ async function load(): Promise<ObsSettings> {
     cached = parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('OBS settings could not be loaded. Existing settings were not changed.', { cause: error });
-    cached = { version: 1, revision: 0, outputs: structuredClone(obsDefaults) };
+    cached = { version: 2, revision: 0, outputs: structuredClone(obsDefaults) };
   }
   return cached;
 }
@@ -79,7 +93,7 @@ export function saveObsSettings(slot: unknown, value: unknown, expected: unknown
     const nextConfig = config(value);
     if (nextConfig.graphic !== 'none') await readObsArtwork(nextConfig.graphic);
     if (current.revision === Number.MAX_SAFE_INTEGER) throw new Error('OBS settings revision limit reached.');
-    const next: ObsSettings = { version: 1, revision: current.revision + 1,
+    const next: ObsSettings = { version: 2, revision: current.revision + 1,
       outputs: { ...current.outputs, [slot]: nextConfig } };
     const folder = directory();
     await fs.mkdir(folder, { recursive: true });

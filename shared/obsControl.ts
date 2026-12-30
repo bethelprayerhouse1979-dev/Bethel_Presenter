@@ -44,6 +44,11 @@ export interface ObsFound {
   needsPassword: boolean;
 }
 
+export interface ObsDiscovery {
+  found: ObsFound[];
+  localNotice: string;
+}
+
 export interface ObsConnectRequest {
   host: string;
   port: number;
@@ -59,6 +64,15 @@ export interface ObsHealth {
   fps: number | null;
   cpu: number | null;
   diskFreeMb: number | null;
+}
+
+export interface ObsPreviewRestartResult {
+  scene: string;
+  restarted: string[];
+  skippedShared: string[];
+  unsupported: string[];
+  failed: { name: string; reason: string }[];
+  stopped: string | null;
 }
 
 export type ObsAction =

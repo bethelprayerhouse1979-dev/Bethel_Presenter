@@ -1,3 +1,5 @@
+import type { AnnouncementApplyResult, AnnouncementCacheMode, AnnouncementDesign, AnnouncementDownloadPlan, AnnouncementDownloadResult, AnnouncementLibrary, AnnouncementLive, AnnouncementStage } from './announcements';
+
 export interface DisplayInfo {
   id: number;
   label: string;
@@ -13,6 +15,7 @@ export interface ProjectionState {
   text: string | null;
   bible: BibleSlide | null;
   song: SongLive | null;
+  announcement?: AnnouncementLive | null;
   media: MediaItem | null;
   background: MediaItem | null;
   backgroundColor: BackgroundColor;
@@ -24,16 +27,22 @@ export interface ProjectionState {
 }
 
 export type ProjectionContent = { kind: 'text'; text: string } |
+  { kind: 'announcement'; announcement: AnnouncementLive } |
   { kind: 'bible'; bible: BibleSlide; background: MediaItem | null; backgroundColor: BackgroundColor } |
   { kind: 'song'; song: SongLive; background: MediaItem | null; backgroundColor: BackgroundColor; logo: LogoSettings } |
   { kind: 'media'; media: MediaItem };
 export type BackgroundColor = 'black' | 'cream' | 'wine';
 
-export const serviceSlots = ['intro', 'prayer', 'announcement', 'communion', 'monthlyPromise', 'yearlyPromise', 'specialNotice', 'outro'] as const;
+export const serviceSlots = ['intro', 'prayer', 'offering', 'announcement', 'testimonies', 'godsWord',
+  'monthlyPromise', 'communion', 'specialNotice', 'yearlyPromise', 'dedication', 'weddingBanns', 'outro'] as const;
 export type ServiceSlot = typeof serviceSlots[number];
+// Saved settings and version 1 website manifests predate these slots.
+export const addedServiceSlots: readonly ServiceSlot[] = ['offering', 'testimonies', 'godsWord', 'dedication', 'weddingBanns'];
 export const serviceLabels: Record<ServiceSlot, string> = {
   intro: 'Intro', prayer: 'Prayer', announcement: 'Announcement', communion: 'Communion',
   specialNotice: 'Special notice', monthlyPromise: 'Monthly promise', yearlyPromise: 'Yearly promise', outro: 'Outro',
+  offering: 'Offering', testimonies: 'Testimonies', godsWord: "God's Word", dedication: 'Dedication',
+    weddingBanns: 'Wedding Banns',
 };
 export interface MediaItem {
   id: string;
@@ -72,10 +81,15 @@ export interface MediaSyncResult {
   skippedSlots: ServiceSlot[];
 }
 
-export type ProjectionFont = 'baloo' | 'noto' | 'inter';
+export type ProjectionFont = 'baloo' | 'baloo-classic' | 'noto' | 'inter';
+export function isProjectionFont(value: unknown): value is ProjectionFont {
+  return value === 'baloo' || value === 'baloo-classic' || value === 'noto' || value === 'inter';
+}
 export interface SlideAppearance {
   font: ProjectionFont;
   shadow: boolean;
+  showSongLabel?: boolean;
+  secondaryFont?: ProjectionFont | 'same';
 }
 
 export interface BibleSlide {
@@ -84,6 +98,7 @@ export interface BibleSlide {
   primaryId: string;
   secondaryId: string;
   appearance: SlideAppearance;
+  verseRole?: BibleRole;
   location?: BibleLocation;
   translations?: {
     primary: { text: string | null; reference: string };
@@ -157,6 +172,30 @@ export interface BibleVerse {
 }
 
 export interface PresenterAPI {
+  getAnnouncements(): Promise<AnnouncementLibrary>;
+  onAnnouncementProgress(callback: (message: string) => void): () => void;
+  stageAnnouncements(): Promise<AnnouncementStage>;
+  applyAnnouncements(token: string, confirmEmpty: boolean): Promise<AnnouncementApplyResult>;
+  planAnnouncementDownload(postIds: string[]): Promise<AnnouncementDownloadPlan>;
+  downloadAnnouncementImages(token: string): Promise<AnnouncementDownloadResult>;
+  setAnnouncementOffline(key: string, keep: boolean): Promise<AnnouncementLibrary>;
+  setAnnouncementPreview(postId: string): Promise<void>;
+  saveAnnouncementDesign(postId: string, design: AnnouncementDesign): Promise<AnnouncementLibrary>;
+  cleanupAnnouncementAssets(): Promise<AnnouncementLibrary>;
+  setAnnouncementCacheMode(mode: AnnouncementCacheMode): Promise<AnnouncementLibrary>;
+  showAnnouncementProjection(value: AnnouncementLive, confirmExpired: boolean): Promise<ProjectionState>;
+  showLiveAnnouncementSlide(index: number): Promise<ProjectionState>;
+  reportAnnouncementFailure(digest: string): void;
+  getStage(): Promise<StageState>;
+  startStage(options: StageStart): Promise<StageState>;
+  stopStage(): Promise<StageState>;
+  setStageNext(next: StageNext): Promise<StageState>;
+  setStageLayout(layout: { layout: StageLayout; corner: StageCorner; placement: StagePlacement }): Promise<StageState>;
+  setStageMessage(message: string): Promise<StageState>;
+  changeStageTimer(action: StageTimerAction): Promise<StageState>;
+  onStageChanged(callback: (state: StageState) => void): () => void;
+  getStageView(): Promise<StageSnapshot>;
+  onStageViewChanged(callback: (snapshot: StageSnapshot) => void): () => void;
   getDisplays(): Promise<DisplayInfo[]>;
   getProjection(): Promise<ProjectionState>;
   startProjection(displayId: number | null): Promise<ProjectionState>;
@@ -166,6 +205,7 @@ export interface PresenterAPI {
   showSongProjection(song: SongLive): Promise<ProjectionState>;
   showLiveSongSlide(index: number): Promise<ProjectionState>;
   blankProjection(): Promise<ProjectionState>;
+  showOutput(): Promise<ProjectionState>;
   stopProjection(): Promise<ProjectionState>;
   showMedia(id: string): Promise<ProjectionState>;
   getMediaLibrary(): Promise<MediaLibrary>;
@@ -189,31 +229,31 @@ export interface PresenterAPI {
   onRemoteSettingsRequest(callback: (id: string) => void): () => void;
   replyRemoteSettings(id: string, settings: RemoteOutputSettings): void;
   onRemoteNavigation(callback: (navigation: RemoteNavigation) => void): () => void;
+  getChatStatus(): Promise<ChatStatus>;
+  saveChatCode(code: string): Promise<ChatStatus>;
+  startChat(address: string): Promise<ChatStatus>;
+  stopChat(): Promise<ChatStatus>;
+  approveChatRequest(id: string): Promise<ChatStatus>;
+  denyChatRequest(id: string): Promise<ChatStatus>;
+  revokeChatDevice(id: string): Promise<ChatStatus>;
+  removeInactiveChatDevice(id: string): Promise<ChatStatus>;
+  createChatGroup(name: string, memberId: string): Promise<ChatStatus>;
+  deleteChatGroup(id: string): Promise<ChatStatus>;
+  changeChatMember(groupId: string, memberId: string, add: boolean): Promise<ChatStatus>;
+  sendChat(groupId: string, text: string): Promise<ChatStatus>;
+  onChatChanged(callback: () => void): () => void;
   getObsSettings(): Promise<ObsSettings>;
+  getObsRenderStatus(slot: ObsSlot): Promise<ObsRenderStatus>;
   saveObsSettings(slot: ObsSlot, config: ObsConfig, revision: number): Promise<ObsSettings>;
   importObsArtwork(): Promise<{ id: string; name: string; dataUrl: string } | null>;
   getObsArtwork(id: string): Promise<string>;
-  getRemoteChat(): Promise<RemoteChatState>;
-  sendRemoteChat(text: string): Promise<void>;
-  clearRemoteChat(): Promise<void>;
-  onRemoteChatChanged(callback: (state: RemoteChatState) => void): () => void;
-  getStage(): Promise<StageState>;
-  startStage(options: StageStart): Promise<StageState>;
-  stopStage(): Promise<StageState>;
-  setStageNext(next: StageNext): Promise<StageState>;
-  setStageMessage(text: string): Promise<StageState>;
-  changeStageTimer(action: StageTimerAction): Promise<StageState>;
-  onStageChanged(callback: (state: StageState) => void): () => void;
-  getStageView(): Promise<StageSnapshot>;
-  onStageViewChanged(callback: (snapshot: StageSnapshot) => void): () => void;
-  getAnnouncements(): Promise<AnnouncementLibrary>;
-  syncAnnouncements(): Promise<AnnouncementSyncResult>;
   getObsControl(): Promise<ObsControlState>;
-  findObs(port: number): Promise<ObsFound[]>;
+  findObs(port: number): Promise<ObsDiscovery>;
   connectObs(request: ObsConnectRequest): Promise<ObsControlState>;
   disconnectObs(): Promise<ObsControlState>;
   forgetObs(): Promise<ObsControlState>;
   obsAction(action: ObsAction): Promise<void>;
+  restartObsPreview(scene: string): Promise<ObsPreviewRestartResult>;
   getObsPictures(): Promise<{ program: string | null; preview: string | null }>;
   getObsHealth(): Promise<ObsHealth>;
   onObsControlChanged(callback: (state: ObsControlState) => void): () => void;
@@ -250,9 +290,8 @@ export interface PresenterAPI {
 }
 import type { SongHistoryItem, SongLibrary, SongOperationResult, SongStage } from './songs';
 import type { SchedulePreview } from './scheduleFile';
-import type { ObsConfig, ObsSettings, ObsSlot } from './obs';
-import type { ObsAction, ObsConnectRequest, ObsControlState, ObsFound, ObsHealth } from './obsControl';
-import type { AnnouncementLibrary, AnnouncementSyncResult } from './announcements';
-import type { RemoteChatState } from './remoteChat';
-import type { StageNext, StageSnapshot, StageStart, StageState, StageTimerAction } from './stage';
+import type { ObsConfig, ObsRenderStatus, ObsSettings, ObsSlot } from './obs';
+import type { ObsAction, ObsConnectRequest, ObsControlState, ObsDiscovery, ObsHealth, ObsPreviewRestartResult } from './obsControl';
+import type { ChatStatus } from './chat';
+import type { StageCorner, StageLayout, StageNext, StagePlacement, StageSnapshot, StageStart, StageState, StageTimerAction } from './stage';
 

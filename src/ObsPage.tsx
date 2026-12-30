@@ -8,22 +8,24 @@ import './obs-control.css';
 const phases: Record<ObsOutputPhase, string> = { stopped: 'Off', starting: 'Starting…', active: 'On', reconnecting: 'Reconnecting…', paused: 'Paused', stopping: 'Stopping…' };
 const faderMinimum = -60;
 
-function Connection({ state, run, busy }: { state: ObsControlState; run: (task: () => Promise<unknown>) => Promise<boolean>; busy: boolean }) {
+export function Connection({ state, run, busy }: { state: ObsControlState; run: (task: () => Promise<unknown>) => Promise<boolean>; busy: boolean }) {
   const [host, setHost] = useState(state.host);
   const [port, setPort] = useState(String(state.port));
   const [password, setPassword] = useState('');
   const [savePassword, setSavePassword] = useState(true);
   const [autoConnect, setAutoConnect] = useState(state.autoConnect);
   const [found, setFound] = useState<ObsFound[] | null>(null);
+  const [discoveryNotice, setDiscoveryNotice] = useState('');
   const [task, setTask] = useState<'find' | 'connect' | null>(null);
   const waiting = state.connection === 'connecting' || state.connection === 'reconnecting';
   const savedHere = state.passwordSaved && host.trim() === state.host && Number(port) === state.port;
 
   async function find() {
-    setTask('find'); setFound(null);
+    setTask('find'); setFound(null); setDiscoveryNotice('');
     await run(async () => {
-      const items = await window.presenter.findObs(Number(port));
+      const { found: items, localNotice } = await window.presenter.findObs(Number(port));
       setFound(items);
+      setDiscoveryNotice(localNotice);
       if (items.length === 1) { setHost(items[0].host); setPort(String(items[0].port)); }
     });
     setTask(null);
@@ -39,10 +41,11 @@ function Connection({ state, run, busy }: { state: ObsControlState; run: (task: 
     <ol className="muted"><li>Open OBS Studio 28 or later.</li><li>Choose <strong>Tools &gt; WebSocket Server Settings</strong> and turn on <strong>Enable WebSocket server</strong>.</li>
       <li>Choose <strong>Show Connect Info</strong> to see its password.</li></ol>
     <div className="obs-find"><button type="button" className="button button-outline" disabled={busy || waiting} onClick={() => void find()}>{task === 'find' ? 'Looking for OBS…' : 'Find OBS'}</button>
-      <span className="muted">Checks this computer and the local network for the port below.</span></div>
+      <span className="muted">Checks the local OBS configured port, plus the entered port on this computer and local network.</span></div>
+    {discoveryNotice && <p className="muted" role="status">{discoveryNotice}</p>}
     {found && <div role="status">{found.length === 0 ? <p className="warning">OBS was not found. Check that its WebSocket server is on, or enter the address yourself.</p>
-      : <ul className="obs-found">{found.map((item) => <li key={item.host}><button type="button" className="button button-outline"
-        aria-pressed={host === item.host} onClick={() => { setHost(item.host); setPort(String(item.port)); }}>
+      : <ul className="obs-found">{found.map((item) => <li key={`${item.host}:${item.port}`}><button type="button" className="button button-outline"
+        aria-pressed={host === item.host && Number(port) === item.port} onClick={() => { setHost(item.host); setPort(String(item.port)); }}>
         {item.host === '127.0.0.1' ? 'This computer' : item.host}:{item.port} · OBS {item.obsVersion ?? 'version unknown'}{item.needsPassword ? ' · needs password' : ''}</button></li>)}</ul>}</div>}
     <div className="obs-fields">
       <label>Address<input value={host} onChange={(event) => setHost(event.target.value)} spellCheck={false} required /></label>
@@ -67,25 +70,38 @@ function Connection({ state, run, busy }: { state: ObsControlState; run: (task: 
 function Pictures({ studioMode }: { studioMode: boolean }) {
   const [pictures, setPictures] = useState<{ program: string | null; preview: string | null }>({ program: null, preview: null });
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const refreshNow = useRef<() => void>(() => {});
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
-    const refresh = async () => {
+    let inFlight = false;
+    const refresh = async (manual: boolean) => {
+      if (inFlight) return;
+      window.clearTimeout(timer);
+      inFlight = true;
+      if (active) setLoading(true);
       try {
-        if (!document.hidden) {
+        if (manual || !document.hidden) {
           const next = await window.presenter.getObsPictures();
           if (active) { setPictures(next); setError(''); }
         }
       } catch (reason) { if (active) { setPictures({ program: null, preview: null }); setError(obsMessage(reason)); } }
-      if (active) timer = window.setTimeout(() => void refresh(), 1000);
+      finally {
+        inFlight = false;
+        if (active) { setLoading(false); timer = window.setTimeout(() => void refresh(false), 1000); }
+      }
     };
-    void refresh();
-    return () => { active = false; window.clearTimeout(timer); };
+    refreshNow.current = () => void refresh(true);
+    void refresh(false);
+    return () => { active = false; window.clearTimeout(timer); refreshNow.current = () => {}; };
   }, []);
   return <div className={`obs-pictures${studioMode ? ' is-studio' : ''}`}>
     {studioMode && <figure className="is-preview"><figcaption>PREVIEW</figcaption>{pictures.preview ? <img src={pictures.preview} alt="OBS Preview scene" /> : <div>No picture</div>}</figure>}
     <figure className="is-live"><figcaption>LIVE SCENE</figcaption>{pictures.program ? <img src={pictures.program} alt="OBS live scene" /> : <div>No picture</div>}</figure>
     <p className="muted obs-hint">{error ? `Picture unavailable. ${error}` : 'Updates about once a second, without sound or transitions.'}</p>
+    <button type="button" className="button button-outline compact obs-refresh" disabled={loading} onClick={() => refreshNow.current()}>
+      {loading ? 'Refreshing…' : 'Refresh picture'}</button>
   </div>;
 }
 
@@ -93,8 +109,6 @@ function Fader({ input, onError }: { input: ObsAudioInput; onError: (message: st
   const [dragging, setDragging] = useState<number | null>(null);
   const next = useRef<number | null>(null);
   const sending = useRef(false);
-  const settle = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(settle.current), []);
   const maximum = Math.max(0, Math.ceil(input.volumeDb));
   const value = dragging ?? Math.max(faderMinimum, Math.min(maximum, input.volumeDb));
   const shown = dragging ?? input.volumeDb;
@@ -102,17 +116,14 @@ function Fader({ input, onError }: { input: ObsAudioInput; onError: (message: st
     next.current = db;
     if (sending.current) return;
     sending.current = true;
-    window.clearTimeout(settle.current);
     try {
       while (next.current !== null) {
         const wanted: number = next.current;
         next.current = null;
         await window.presenter.obsAction({ kind: 'volume', input: input.name, db: wanted <= faderMinimum ? silentDb : wanted });
       }
-      // OBS reports the new level a moment later; until then the old one would pull the fader back.
-      settle.current = window.setTimeout(() => setDragging(null), 300);
-    } catch (reason) { next.current = null; setDragging(null); onError(obsMessage(reason)); }
-    finally { sending.current = false; }
+    } catch (reason) { next.current = null; onError(obsMessage(reason)); }
+    finally { sending.current = false; setDragging(null); }
   }
   return <div className="obs-fader">
     <span className="obs-fader-name">{input.name}</span>
@@ -178,9 +189,11 @@ function Controls({ state, busy, act, setError }: {
         {state.transitionDuration !== null && <label>Time (ms)<input value={duration} inputMode="numeric" disabled={busy} onChange={(event) => setDuration(event.target.value)}
           onBlur={saveDuration} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>}</div></section>
     <section className="panel" aria-labelledby="obs-audio-title"><h2 id="obs-audio-title">Audio</h2>
+      <p className="muted obs-hint">Audio changes can affect the broadcast immediately, including in Studio Mode.</p>
       {state.audio.length ? state.audio.map((input) => <Fader key={input.name} input={input} onError={setError} />) : <p className="muted">OBS has no audio sources.</p>}</section>
     <section className="panel" aria-labelledby="obs-items-title"><h2 id="obs-items-title">Sources</h2>
       <p className="muted obs-hint">{state.itemsScene ? <>In {state.studioMode ? 'Preview' : 'the live scene'}: <strong>{state.itemsScene}</strong></> : 'No scene is selected.'}</p>
+      <p className="muted obs-hint">Source visibility changes may affect the live scene when scenes or sources are shared.</p>
       {state.items.map((item) => <label className="obs-toggle" key={item.id}><input type="checkbox" role="switch" checked={item.enabled} disabled={busy || !state.itemsScene}
         onChange={(event) => { if (state.itemsScene) void act({ kind: 'scene-item', scene: state.itemsScene, id: item.id, enabled: event.target.checked }); }} /><span>{item.name}</span></label>)}
       {state.itemsScene && !state.items.length && <p className="muted">This scene has no sources.</p>}</section>

@@ -1,15 +1,24 @@
 @font-face { font-family: Baloo; src: url('/remote/baloo.ttf'); }
+@font-face { font-family: Classic; src: url('/remote/baloo-classic.ttf'); }
 @font-face { font-family: Tamil; src: url('/remote/tamil.ttf'); }
 @font-face { font-family: Inter; src: url('/remote/inter.ttf'); }
+@font-face { font-family: "Baloo Thambi Classic"; src: url('/remote/baloo-classic.ttf'); }
+#announcement { position: fixed; inset: 0; overflow: hidden; background: #000; }
+#announcement > .announcement-sheet { position: absolute; left: 50%; top: 50%; transform-origin: center; }
+#media { position: fixed; inset: 0; }
+#media > * { display: block; width: 100%; height: 100%; object-fit: contain; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
 main { position: relative; container-type: inline-size; }
 #artwork { position: absolute; inset: 0; width: 100%; height: 100%; }
+#logo { position: absolute; right: 2%; bottom: 1.8%; width: 5.2%; max-height: 12%; object-fit: contain; }
 #text { position: absolute; overflow: hidden; display: flex; flex-direction: column; line-height: 1.25; text-shadow: 0 1px 3px #000; }
+#text.surface-lower-bar { padding: .6cqw 2.5cqw; background: rgb(3 9 13 / calc(.75 * var(--surface-opacity))); border-radius: 0 2.5cqw 0 2.5cqw; }
+#text.surface-right-panel { padding: 6cqw 3.2cqw; background: linear-gradient(rgb(7 80 182 / var(--surface-opacity)), rgb(12 36 66 / var(--surface-opacity))); }
 #reference { flex: none; width: 100%; font-weight: 800; white-space: nowrap; margin-bottom: .12em; }
 #reference:empty { margin: 0; }
 #lines { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .18em; }
 #lines.side-by-side { flex-direction: row; gap: 1em; }
 .line { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; align-items: center; }
-.line > span { display: block; width: 100%; white-space: pre-line; overflow-wrap: anywhere; }
+.line > span { display: block; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }

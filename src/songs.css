@@ -1,15 +1,11 @@
 .workspace-content-songs { min-height: 0; padding: 10px 18px 14px; }
 .songs-page-container { height: 100%; min-height: 0; overflow: auto; }
 .songs-page { display: flex; flex-direction: column; min-height: 100%; max-width: 1920px; margin: 0 auto; }
-.song-toolbar, .song-actions, .song-pane-head, .song-history-row { display: flex; align-items: center; gap: 8px; }
+.song-actions, .song-pane-head, .song-history-row { display: flex; align-items: center; gap: 8px; }
 .song-pane-head, .song-history-row { justify-content: space-between; }
-.song-toolbar { min-width: 0; }
-.song-service-bar .service-list { scrollbar-width: thin; }
-.song-service-bar .service-list .button { min-height: 30px; padding: 5px 8px; font-size: 11px; }
-.song-go-live-context { max-width: 165px; color: var(--muted); font-size: 10px; line-height: 1.35; }
 .song-messages { flex: none; }
 .song-messages p { margin: 0 0 8px; padding: 8px 12px; }
-.song-toast { position: fixed; z-index: 35; bottom: 20px; left: 50%; transform: translateX(-50%); width: min(550px, calc(100vw - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; border: 1px solid var(--text); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 20px #0002; }
+.song-toast { position: fixed; z-index: 35; top: 54px; left: 50%; transform: translateX(-50%); width: min(550px, calc(100vw - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; border: 1px solid var(--text); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 20px #0002; }
 .song-toast button { border: 0; color: var(--text); background: transparent; padding: 4px 8px; font-size: 21px; cursor: pointer; }
 .song-actions { flex-wrap: wrap; }
 .song-workspace { display: grid; grid-template-columns: minmax(230px, .85fr) minmax(260px, 1.1fr) minmax(260px, 1.1fr); gap: 12px; align-items: stretch; }
@@ -122,9 +118,6 @@
 @media (max-width: 1000px) {
   .song-workspace { grid-template-columns: minmax(210px, .8fr) minmax(260px, 1.2fr); }
   .song-live { grid-column: 2; }
-}
-@media (max-width: 1300px) {
-  .song-go-live-context { display: none; }
 }
 @media (max-width: 700px) {
   .song-workspace, .song-edit-fields, .song-compare { grid-template-columns: 1fr; }

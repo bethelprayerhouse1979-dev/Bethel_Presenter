@@ -1,0 +1,8 @@
+.edge-tab { position: fixed; width: 22px; height: 76px; padding: 0; color: #fff; cursor: pointer; touch-action: none; }
+.edge-tab.edge-right { border-right: 0; border-radius: 9px 0 0 9px; }
+.edge-tab.edge-left { border-left: 0; border-radius: 0 9px 9px 0; }
+.edge-tab.edge-bottom { width: 76px; height: 22px; border-bottom: 0; border-radius: 9px 9px 0 0; }
+.edge-tab span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .1em; writing-mode: vertical-rl; margin: 0 auto; }
+.edge-tab.edge-bottom span { writing-mode: horizontal-tb; }
+.edge-position { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 11px; }
+.edge-position button[aria-pressed='true'] { border-color: var(--accent); background: var(--soft); }

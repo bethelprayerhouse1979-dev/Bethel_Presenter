@@ -6,10 +6,13 @@ import { TextDecoder } from 'node:util';
 import { renameWithRetry } from './atomicRename.cjs';
 import { mergeWebsiteSnapshot, parseWebsiteSnapshot } from '../shared/songTransfer';
 import type { WebsiteEntry, WebsiteSnapshot } from '../shared/songTransfer';
+import { parseWebsiteSnapshotV2 } from '../shared/songTransferV2';
+import type { WebsiteSnapshotV2Contract } from '../shared/songTransferV2';
 import { parseSongLibrary, songContent } from '../shared/songs';
 import type { SongHistoryItem, SongLibrary, SongOperationResult, SongRecord, SongStage } from '../shared/songs';
 
 const maxBytes = 64 * 1024 * 1024;
+const maxSnapshotBytes = 256 * 1024 * 1024;
 const directory = () => path.join(app.getPath('userData'), 'songs');
 const libraryPath = () => path.join(directory(), 'library.json');
 const historyDir = () => path.join(directory(), 'history');
@@ -26,18 +29,12 @@ let queue: Promise<void> = Promise.resolve();
 let operationEpoch = 0;
 let pendingOperations = 0;
 
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = queue.then(task);
-  queue = result.then(() => undefined, () => undefined);
-  return result;
-}
-
-// Counts as a possible library change, so a remote send in progress is refused. Reads use enqueue().
 function serialized<T>(task: () => Promise<T>): Promise<T> {
   operationEpoch += 1;
   pendingOperations += 1;
-  const result = enqueue(task);
+  const result = queue.then(task);
   const settled = result.then((value) => { pendingOperations -= 1; return value; }, (error: unknown) => { pendingOperations -= 1; throw error; });
+  queue = settled.then(() => undefined, () => undefined);
   return settled;
 }
 
@@ -82,11 +79,19 @@ async function readUtf8(file: string): Promise<string> {
   const handle = await fs.open(file, 'r');
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > maxBytes || stat.size === 0) throw new Error('Choose a non-empty JSON file no larger than 64 MB.');
+    if (!stat.isFile() || stat.size > maxSnapshotBytes || stat.size === 0) throw new Error('Choose a non-empty JSON file no larger than 256 MiB.');
     const bytes = await handle.readFile();
-    if (bytes.length > maxBytes) throw new Error('The selected file is too large.');
+    if (bytes.length > maxSnapshotBytes) throw new Error('The selected file exceeds 256 MiB.');
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } finally { await handle.close(); }
+}
+
+async function ensureImportDiskSpace(dataBytes: number): Promise<void> {
+  const stat = await fs.statfs(directory());
+  const available = Number(stat.bavail) * Number(stat.bsize);
+  if (!Number.isSafeInteger(available) || available < dataBytes * 2) {
+    throw new Error('There is not enough free disk space to stage and back up this song snapshot safely. No songs were changed.');
+  }
 }
 
 function parseJson(data: string): unknown {
@@ -280,9 +285,22 @@ async function createHistory(type: 'import' | 'backup', data: string): Promise<s
   const name = `${type}-${randomUUID()}.json`;
   const destination = path.join(historyDir(), name);
   await atomicWrite(destination, data);
-  const read = await readUtf8(destination);
+  const stat = await fs.stat(destination);
+  if (!stat.isFile() || stat.size > 256 * 1024 * 1024) throw new Error('The app-managed history copy exceeds the supported snapshot size.');
+  const handle = await fs.open(destination, 'r');
+  let read: string;
+  try {
+    const bytes = await handle.readFile();
+    read = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } finally { await handle.close(); }
   if (read !== data) throw new Error('Could not verify the app-managed history copy.');
-  if (type === 'backup') parseBackup(parseJson(read)); else parseWebsiteSnapshot(parseJson(read));
+  if (type === 'backup') parseBackup(parseJson(read));
+  else {
+    const parsed = parseJson(read);
+    if (parsed && typeof parsed === 'object' && 'version' in parsed && (parsed as Record<string, unknown>).version === 2) {
+      parseWebsiteSnapshotV2(read);
+    } else parseWebsiteSnapshot(parsed);
+  }
   return name;
 }
 
@@ -296,6 +314,21 @@ function invalidate(song: SongRecord): void {
   song.acknowledged = false;
   song.reviewed = false;
   song.issues = song.issues.map((issue) => ({ ...issue, stale: true, checked: false }));
+}
+
+function convertWebsiteSnapshotV2(snapshotV2: WebsiteSnapshotV2Contract): WebsiteSnapshot {
+  return {
+    format: 'bethel-presenter-songs', version: 1, intent: 'website-full-snapshot',
+    libraryId: snapshotV2.libraryId, snapshotId: snapshotV2.snapshotId,
+    exportedAt: snapshotV2.snapshotAt, songCount: snapshotV2.songCount,
+    songs: snapshotV2.songs.map((song) => ({
+      id: song.id, version: song.version, revision: song.revision, title: song.title,
+      titleTamil: song.titleTamil, author: song.author, copyright: song.copyright,
+      publicationStatus: song.publicationStatus, sourceStatus: song.sourceStatus,
+      reviewStatus: song.reviewStatus, warnings: song.warnings,
+      sections: song.sections,
+    })),
+  };
 }
 
 function applySnapshot(current: SongLibrary, snapshot: WebsiteSnapshot, replace: boolean): { library: SongLibrary; summary: string } {
@@ -330,7 +363,7 @@ function applySnapshot(current: SongLibrary, snapshot: WebsiteSnapshot, replace:
 }
 
 export function getSongs(): Promise<SongLibrary> {
-  return enqueue(async () => { await load(); return state(); });
+  return serialized(async () => { await load(); return state(); });
 }
 
 export function updateSongs(value: unknown, generation: unknown): Promise<SongLibrary> {
@@ -346,24 +379,27 @@ export function updateSongs(value: unknown, generation: unknown): Promise<SongLi
   });
 }
 
-// File dialogs stay outside the queue: phones and Go Live also wait for it.
-export async function stageSongs(window: BrowserWindow, intent: unknown): Promise<SongStage | null> {
-  await serialized(async () => {
+export function stageSongs(window: BrowserWindow, intent: unknown): Promise<SongStage | null> {
+  return serialized(async () => {
     await load();
     if (intent !== 'merge' && intent !== 'replace' && intent !== 'restore') throw new Error('Invalid song operation.');
     staged = null;
-  });
-  if (intent !== 'merge' && intent !== 'replace' && intent !== 'restore') throw new Error('Invalid song operation.');
-  const choice = await dialog.showOpenDialog(window, { title: intent === 'restore' ? 'Choose song backup' : 'Choose website song snapshot',
-    properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
-  if (choice.canceled) return null;
-  const file = choice.filePaths[0];
-  if (!file || withinHistory(file)) throw new Error('Choose a file outside the app-managed song history.');
-  return serialized(async () => {
-    await load();
+    const choice = await dialog.showOpenDialog(window, { title: intent === 'restore' ? 'Choose song backup' : 'Choose website song snapshot',
+      properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (choice.canceled) return null;
+    const file = choice.filePaths[0];
+    if (!file || withinHistory(file)) throw new Error('Choose a file outside the app-managed song history.');
     const raw = await readUtf8(file);
     const parsed = parseJson(raw);
-    const value = intent === 'restore' ? parseBackup(parsed) : parseWebsiteSnapshot(parsed);
+    const isV2 = intent !== 'restore' && parsed && typeof parsed === 'object' &&
+      (parsed as Record<string, unknown>).version === 2;
+    let value: WebsiteSnapshot | Backup;
+    if (intent === 'restore') value = parseBackup(parsed);
+    else if (isV2) {
+      await ensureImportDiskSpace(Buffer.byteLength(raw, 'utf8'));
+      const snapshotV2 = parseWebsiteSnapshotV2(raw);
+      value = convertWebsiteSnapshotV2(snapshotV2);
+    } else value = parseWebsiteSnapshot(parsed);
     const current = state();
     const plan = intent === 'restore' ? null : applySnapshot(current, value as WebsiteSnapshot, intent === 'replace');
     const info: SongStage = { token: randomUUID(), intent, source: path.basename(file),
@@ -388,6 +424,25 @@ export function stageDownloadedWebsiteSnapshot(raw: string): Promise<SongStage> 
       date: value.exportedAt, count: value.songCount, summary: plan.summary,
     };
     staged = { info, generation: current.generation, source: 'authenticated-website', value, raw };
+    return structuredClone(info);
+  });
+}
+
+export function stageDownloadedWebsiteSnapshotV2(raw: string): Promise<SongStage> {
+  return serialized(async () => {
+    await load();
+    staged = null;
+    const dataBytes = Buffer.byteLength(raw, 'utf8');
+    await ensureImportDiskSpace(dataBytes);
+    const snapshotV2 = parseWebsiteSnapshotV2(raw);
+    const snapshot = convertWebsiteSnapshotV2(snapshotV2);
+    const current = state();
+    const plan = applySnapshot(current, snapshot, false);
+    const info: SongStage = {
+      token: randomUUID(), intent: 'merge', source: 'Authenticated v2 website download',
+      date: snapshot.exportedAt, count: snapshot.songCount, summary: plan.summary,
+    };
+    staged = { info, generation: current.generation, source: 'authenticated-website-v2', value: snapshot, raw };
     return structuredClone(info);
   });
 }
@@ -426,6 +481,7 @@ export function applyStagedSongs(token: unknown): Promise<SongOperationResult> {
     if (!staged || token !== staged.info.token || staged.generation !== state().generation) throw new Error('The staged file expired or songs changed. Stage it again.');
     const currentStage = staged;
     const current = state();
+    if (currentStage.raw) await ensureImportDiskSpace(Buffer.byteLength(currentStage.raw, 'utf8'));
     const index = await readIndex();
     const previousBackup = JSON.stringify(backup(current));
     const backupName = await createHistory('backup', previousBackup);
@@ -460,15 +516,17 @@ export function resetSongs(confirmation: unknown): Promise<SongOperationResult> 
   });
 }
 
-export async function exportSongBackup(window: BrowserWindow): Promise<string | null> {
-  await enqueue(load);
-  const choice = await dialog.showSaveDialog(window, { title: 'Save Presenter song backup', defaultPath: 'bethel-presenter-songs-backup.json',
-    filters: [{ name: 'JSON', extensions: ['json'] }] });
-  if (choice.canceled) return null;
-  const file = choice.filePath;
-  if (!file || withinUserData(file)) throw new Error('Choose a destination outside app-managed song data.');
+export function exportSongBackup(window: BrowserWindow): Promise<string | null> {
   return serialized(async () => {
     await load();
+    const choice = await dialog.showSaveDialog(window, { title: 'Save Presenter song backup', defaultPath: 'bethel-presenter-songs-backup.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (choice.canceled) return null;
+    const file = choice.filePath;
+    if (!file || withinUserData(file)) {
+      throw new Error('Choose a destination outside app-managed song data.');
+    }
+
     const index = await readIndex();
     const data = JSON.stringify(backup(state()), null, 2);
     if (Buffer.byteLength(data, 'utf8') > maxBytes) throw new Error('Backup exceeds the 64 MB limit.');
@@ -481,8 +539,8 @@ export async function exportSongBackup(window: BrowserWindow): Promise<string | 
   });
 }
 
-export async function exportSongSubmission(window: BrowserWindow, ids: unknown): Promise<string | null> {
-  const data = await enqueue(async () => {
+export function exportSongSubmission(window: BrowserWindow, ids: unknown): Promise<string | null> {
+  return serialized(async () => {
     await load();
     if (!Array.isArray(ids) || !ids.length || ids.length > 100_000 || ids.some((id: unknown) => typeof id !== 'string') ||
         new Set(ids).size !== ids.length) throw new Error('Choose at least one distinct song for export.');
@@ -501,14 +559,13 @@ export async function exportSongSubmission(window: BrowserWindow, ids: unknown):
     });
     const value = { format: 'bethel-presenter-songs', version: 1, intent: 'presenter-submission',
       createdAt: new Date().toISOString(), songCount: selected.length, songs: selected };
-    const text = JSON.stringify(value, null, 2);
-    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error('Submission exceeds the 64 MB limit.');
-    return text;
+    const data = JSON.stringify(value, null, 2);
+    if (Buffer.byteLength(data, 'utf8') > maxBytes) throw new Error('Submission exceeds the 64 MB limit.');
+    const choice = await dialog.showSaveDialog(window, { title: 'Export songs for website review',
+      defaultPath: 'bethel-presenter-song-submission.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (choice.canceled) return null;
+    if (!choice.filePath || withinUserData(choice.filePath)) throw new Error('Choose a destination outside app-managed song data.');
+    await writeExport(choice.filePath, data);
+    return 'Submission exported. The website does not yet support importing this format; nothing was uploaded.';
   });
-  const choice = await dialog.showSaveDialog(window, { title: 'Export songs for website review',
-    defaultPath: 'bethel-presenter-song-submission.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-  if (choice.canceled) return null;
-  if (!choice.filePath || withinUserData(choice.filePath)) throw new Error('Choose a destination outside app-managed song data.');
-  await writeExport(choice.filePath, data);
-  return 'Submission exported. The website does not yet support importing this format; nothing was uploaded.';
 }

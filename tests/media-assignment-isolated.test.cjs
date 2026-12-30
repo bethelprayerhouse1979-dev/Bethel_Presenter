@@ -15,7 +15,8 @@ let media;
 try {
   Module._load = function (request, parent, main) {
     if (request === 'electron') return {
-      app: { getPath(name) { if (name !== 'userData' || !profile) throw new Error('Unexpected app path'); return profile; } },
+      app: { getPath(name) { if (name !== 'userData' || !profile) throw new Error('Unexpected app path'); return profile; },
+        getAppPath() { return path.join(__dirname, '..'); }, isPackaged: false },
       dialog: {},
     };
     return originalLoad.call(this, request, parent, main);
@@ -38,6 +39,34 @@ const initial = () => ({
   backgroundId: first, logo: { style: 'static-red', position: 'top-left', onMedia: true }, audio: true,
 });
 
+test('fresh profiles receive packaged service loops and background without overwriting later choices', async (t) => {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'presenter-media-defaults-'));
+  const root = profile;
+  t.after(() => { profile = undefined; fs.rmSync(root, { recursive: true }); });
+  await media.initializeMedia();
+  const library = media.getMediaLibrary();
+  const expected = {
+    intro: 'service-intro-loop', prayer: 'service-prayer', offering: 'service-offering',
+    announcement: 'service-announcement', testimonies: 'service-testimonies', godsWord: 'service-gods-word',
+    monthlyPromise: null, communion: 'service-communion', specialNotice: null, yearlyPromise: null,
+    dedication: 'service-dedication', weddingBanns: 'service-wedding-banns', outro: 'default-outro-loop',
+  };
+  assert.deepEqual(library.assignments, expected);
+  assert.equal(library.backgroundId, 'default-background-image');
+  const included = require('../package.json').build.extraResources.find((entry) => entry.to === 'media').filter;
+  for (const id of [...Object.values(expected).filter(Boolean), library.backgroundId, 'default-background-video']) {
+    const item = library.items.find((entry) => entry.id === id);
+    assert.ok(item?.bundled, id);
+    if (item.type === 'video') assert.equal(item.loop, true, id);
+    const file = media.mediaFile(id);
+    assert.ok(included.includes(path.basename(file)), id);
+    assert.ok(fs.statSync(file).size > 0, id);
+  }
+  await media.assignMedia('prayer', null, expected.prayer);
+  await media.initializeMedia();
+  assert.equal(media.getMediaLibrary().assignments.prayer, null);
+});
+
 test('local shortcut updates compare the reviewed assignment and survive failures and restarts', async (t) => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'presenter-media-review-'));
   const root = profile;
@@ -56,6 +85,7 @@ test('local shortcut updates compare the reviewed assignment and survive failure
 
   await media.initializeMedia();
   assert.equal(media.getMediaLibrary().assignments.prayer, first);
+  for (const slot of ['offering', 'testimonies', 'godsWord', 'dedication', 'weddingBanns']) assert.equal(media.getMediaLibrary().assignments[slot], null);
   assert.equal(fs.readFileSync(interrupted, 'utf8'), '{"fictional unfinished write":true}');
   const replaced = await media.assignMedia('prayer', second, first);
   assert.equal(replaced.assignments.prayer, second);

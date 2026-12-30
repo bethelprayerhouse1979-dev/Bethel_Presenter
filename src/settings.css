@@ -22,7 +22,6 @@
 .master-settings .media-settings { height: auto; overflow: visible; }
 .master-settings .media-settings .settings-cards { display: block; max-width: none; margin: 0; }
 .master-settings .media-settings .panel { margin-bottom: 12px; border-radius: 12px; }
-.app:has(.master-settings) .service-bar { display: none; }
 .shortcut-row, .shortcut-row > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .shortcut-row { border-top: 1px solid var(--border); padding: 10px 0; }
 .shortcut-row kbd { min-width: 120px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; text-align: center; }

@@ -19,10 +19,11 @@ export function stagePreferences(): StageStart {
       mode: 'mode' in value && isTimerMode(value.mode) ? value.mode : defaults.mode,
       minutes: 'minutes' in value && isStageMinutes(value.minutes) ? value.minutes : defaults.minutes,
     };
-  } catch { return defaults; }
+  } catch (error) { console.error('Stage preferences could not be loaded:', error); return defaults; }
 }
 export function saveStagePreferences(change: Partial<StageStart>): void {
-  try { localStorage.setItem(key, JSON.stringify({ ...stagePreferences(), ...change })); } catch { /* The choice still applies now. */ }
+  try { localStorage.setItem(key, JSON.stringify({ ...stagePreferences(), ...change })); }
+  catch (error) { console.error('Stage preferences could not be saved:', error); }
 }
 
 export function useStage() {

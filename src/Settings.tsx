@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isProjectionFont } from '../shared/display';
 import type { BibleLanguage, BibleLibrary, BibleRole, DisplayInfo, MediaLibrary, ProjectionState, RemoteStatus, SlideAppearance } from '../shared/display';
 import { MediaSettings } from './MediaPanel';
 import { Slide } from './Slide';
@@ -10,12 +11,11 @@ import './settings.css';
 
 const tabs = ['Display', 'Bible', 'Songs', 'Sync', 'Remote', 'Keyboard'] as const;
 export type SettingsTab = typeof tabs[number];
-export type SettingsSection = 'devices' | 'outputs';
 const languages: BibleLanguage[] = ['tamil', 'english', 'malayalam', 'hindi', 'telugu'];
 export const bibleLibraryChanged = 'presenter-bible-library-changed';
 
 export function Settings(props: {
-  initialTab: SettingsTab; initialSection: SettingsSection | null; displays: DisplayInfo[] | null; selectedDisplay: number | null;
+  initialTab: SettingsTab; displays: DisplayInfo[] | null; selectedDisplay: number | null;
   setSelectedDisplay: (id: number) => void; displayError: string | null; loadingDisplays: boolean;
   refreshDisplays: () => Promise<void>; active: boolean; busy: boolean; projection: ProjectionState | null;
   perform: (action: () => Promise<ProjectionState>) => Promise<boolean>;
@@ -98,10 +98,18 @@ export function Settings(props: {
         <section className="settings-section"><h3>Text appearance</h3><div className="settings-fields">
           <label className="select-label">Output font<select value={props.appearance.font} onChange={(event) => {
             const font = event.target.value;
-            if (font === 'baloo' || font === 'noto' || font === 'inter') props.changeAppearance({ ...props.appearance, font });
-          }}><option value="baloo">Baloo Thambi 2</option><option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option></select></label>
+            if (isProjectionFont(font)) props.changeAppearance({ ...props.appearance, font });
+          }}><option value="baloo">Baloo Thambi 2</option><option value="baloo-classic">Baloo Thambi (classic)</option>
+            <option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option></select></label>
+          <label className="select-label">Secondary Bible font<select value={props.appearance.secondaryFont ?? 'same'} onChange={(event) => {
+            const font = event.target.value;
+            if (font === 'same' || isProjectionFont(font)) props.changeAppearance({ ...props.appearance, secondaryFont: font });
+          }}><option value="same">Use primary font</option><option value="baloo">Baloo Thambi 2</option>
+            <option value="baloo-classic">Baloo Thambi (classic)</option><option value="noto">Noto Sans Tamil</option><option value="inter">Inter</option></select></label>
           <label className="confirmation"><input type="checkbox" checked={props.appearance.shadow}
             onChange={(event) => props.changeAppearance({ ...props.appearance, shadow: event.target.checked })} /><span>Subtle text shadow</span></label>
+          <label className="confirmation"><input type="checkbox" checked={props.appearance.showSongLabel === true}
+            onChange={(event) => props.changeAppearance({ ...props.appearance, showSongLabel: event.target.checked })} /><span>Show song section label on projector</span></label>
         </div></section>
         <section className="settings-section"><h3>Quick type &amp; output preview</h3>
           <p className="muted">Typing is private. Showing practice text replaces Live output.</p>
@@ -115,6 +123,7 @@ export function Settings(props: {
               bible={output?.status === 'live' ? output.bible : null} media={output?.status === 'live' ? output.media : null}
               background={output?.status === 'live' ? output.background : null} backgroundColor={output?.status === 'live' ? output.backgroundColor : 'black'}
               appearance={output?.status === 'live' ? output.song?.appearance : undefined} logo={output?.status === 'live' ? output.logo : undefined}
+              songLabel={output?.status === 'live' ? output.song?.slides[output.song.index]?.label : undefined}
               playbackId={output?.playbackId} /></div></div>
         </section>
         <MediaSettings library={props.mediaLibrary} busy={props.mediaBusy} performMedia={props.performMedia} section="display" />
@@ -170,7 +179,6 @@ export function Settings(props: {
       <div id="settings-panel-Sync" role="tabpanel" aria-labelledby="settings-tab-Sync" hidden={tab !== 'Sync'}>
         <section className="settings-section"><h2>Website sync</h2><p className="muted">Downloading songs is manual. Review and confirm the merge in Songs &gt; Import &amp; backup.</p>
           <p className="muted">The download-only sync includes shared unpublished songs, excludes retired songs from new exports and never deletes absent copies or overwrites local edits.</p>
-          <p className="muted">Announcements use the same address and branch key. Sync them on the Announcements page.</p>
           <p className="muted">Check and review media separately in Media. After a website restore, the Owner coordinates Presenter review manually.</p>
           <label className="select-label">Website address<input type="url" value={endpoint} disabled={syncBusy}
             onChange={(event) => setEndpoint(event.target.value)} placeholder="HTTPS address supplied by the Owner" /></label>
@@ -188,7 +196,7 @@ export function Settings(props: {
         <MediaSettings library={props.mediaLibrary} busy={props.mediaBusy} performMedia={props.performMedia} section="sync" />
       </div>
       <div id="settings-panel-Remote" role="tabpanel" aria-labelledby="settings-tab-Remote" hidden={tab !== 'Remote'}>
-        {tab === 'Remote' && <RemoteAccessSettings section={props.initialSection} />}
+        {tab === 'Remote' && <RemoteAccessSettings />}
       </div>
       <div id="settings-panel-Keyboard" role="tabpanel" aria-labelledby="settings-tab-Keyboard" hidden={tab !== 'Keyboard'}>
         {tab === 'Keyboard' && <KeyboardSettings />}
@@ -197,7 +205,7 @@ export function Settings(props: {
   </section>;
 }
 
-function RemoteAccessSettings({ section }: { section: SettingsSection | null }) {
+function RemoteAccessSettings() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [address, setAddress] = useState('');
@@ -207,9 +215,6 @@ function RemoteAccessSettings({ section }: { section: SettingsSection | null }) 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const refreshId = useRef(0);
-  const devices = useRef<HTMLElement>(null);
-  const loaded = status !== null;
-  useEffect(() => { if (loaded && section === 'devices') devices.current?.scrollIntoView(); }, [loaded, section]);
 
   useEffect(() => {
     let active = true;
@@ -304,7 +309,7 @@ function RemoteAccessSettings({ section }: { section: SettingsSection | null }) 
     }}>Copy remote address</button>}
     {status?.error && <p className="error" role="alert">{status.error}</p>}
     <p className="muted">Listening does not verify Wi-Fi reachability. Changing the code revokes all approvals.</p>
-    <section ref={devices} className="settings-device-list" aria-label="Remote devices">
+    <section className="settings-device-list" aria-label="Remote devices">
     <h3>Remote devices</h3>
     <p className="muted">Approval shows access rights, not whether a device is currently online.</p>
     <h4>Approval requests</h4>
@@ -329,6 +334,6 @@ function RemoteAccessSettings({ section }: { section: SettingsSection | null }) 
     </section>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <ObsSettings remoteUrl={status?.url ?? null} show={section === 'outputs'} />
+    <ObsSettings remoteUrl={status?.url ?? null} />
   </section>;
 }
