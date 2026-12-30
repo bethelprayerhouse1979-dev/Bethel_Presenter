@@ -1,51 +1,87 @@
-import { useEffect, useRef, useState } from 'react';
-import type { DisplayInfo, RemoteStatus } from '../shared/display';
-import { HomeStage } from './HomeStage';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { RemoteStatus } from '../shared/display';
 import { RemoteQr } from './RemoteQr';
 import { remoteAddressKey } from './remoteAddress';
 import { connectionLabels, useObsControl } from './useObsControl';
+import bibleArt from './assets/home/bible.webp';
+import consoleArt from './assets/home/console.webp';
+import knobArt from './assets/home/knob.webp';
+import mediaArt from './assets/home/media.webp';
+import monitorArt from './assets/home/monitor.webp';
+import notesArt from './assets/home/notes.webp';
+import phoneArt from './assets/home/phone.webp';
+import songsArt from './assets/home/songs.webp';
+import stageArt from './assets/home/stage.webp';
+import vineArt from './assets/home/vine.webp';
 import './home.css';
 
-function Art({ kind }: { kind: 'bible' | 'songs' | 'remote' | 'blade' }) {
-  return <svg className="home-art" viewBox="0 0 180 130" fill="none" aria-hidden="true">
-    {kind === 'bible' && <><path d="M89 102C71 89 51 84 23 89V24c28-5 48 0 66 13m0 65c18-13 38-18 66-13V24c-28-5-48 0-66 13m0 65V37" />
-      <path d="M34 38c17-2 31 1 43 7M34 49c17-2 31 1 43 7m24-11c12-6 26-9 43-7m-43 18c12-6 26-9 43-7" /></>}
-    {kind === 'songs' && <><path d="M20 92c38-10 87 11 140-3M20 80c38-10 87 11 140-3M20 68c38-10 87 11 140-3M20 56c38-10 87 11 140-3" />
-      <path d="M105 29v48m0-48 24-7v47m-24-40 24-7M105 77c-12-5-23 8-11 10 5 1 11-3 11-10Zm24-8c-12-5-23 8-11 10 5 1 11-3 11-10Z" /></>}
-    {kind === 'remote' && <><rect x="53" y="12" width="75" height="102" rx="12" /><rect x="62" y="25" width="57" height="70" rx="3" />
-      <path d="M84 106h13M78 40l12 8-12 8V40Zm20 0 12 8-12 8V40ZM78 65l12 8-12 8V65Zm20 0 12 8-12 8V65Z" /></>}
-    {kind === 'blade' && <><rect x="22" y="24" width="136" height="82" rx="8" /><path d="M22 42h136M35 33h2m8 0h2m8 0h2M38 57h35M38 69h28M38 81h32m24-23 30 15-30 15V58Z" /></>}
+const icons = {
+  bible: <path d="M12 6.5C9.6 4.9 6.6 4.6 2.5 5v13.5c4.1-.4 7.1 0 9.5 1.5m0-13.5c2.4-1.6 5.4-1.9 9.5-1.5v13.5c-4.1-.4-7.1 0-9.5 1.5m0-13.5V20" />,
+  songs: <><path d="M9 17.5V6l11-2.5v11.4M9 9.4l11-2.5" /><ellipse cx="6.3" cy="17.8" rx="2.8" ry="2.3" /><ellipse cx="17.3" cy="15.2" rx="2.8" ry="2.3" /></>,
+  announcements: <path d="M3 10v4.5h3.2L14.5 19V5.500L6.2 10H3Zm3.7 4.700L8.2 20h2.600l-1.2-3.600M17.5 9.500a4 4 0 0 1 0 5.500M20 6.500l1.5-1M21 12.200h1.500M20 18l1.5 1" />,
+  media: <><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" /><path d="m10 9 5 3-5 3V9Z" /></>,
+  stage: <><rect x="2.5" y="3.5" width="19" height="13.5" rx="2" /><path d="M12 17v4m-4 0h8" /></>,
+  remote: <><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M10.5 18.800h3" /></>,
+  obs: <><circle cx="12" cy="12" r="2" /><path d="M8.2 15.800a5.4 5.4 0 0 1 0-7.600m7.6 0a5.4 5.4 0 0 1 0 7.600M5 19A9.9 9.9 0 0 1 5 5m14 0a9.9 9.9 0 0 1 0 14" /></>,
+  overlays: <path d="m12 2.5 9.5 5-9.5 5-9.5-5 9.5-5ZM2.5 12l9.5 5 9.5-5M2.5 16.500l9.5 5 9.5-5" />,
+  chat: <path d="M4.5 3.500h15a2 2 0 0 1 2 2v9.500a2 2 0 0 1-2 2H11L6 21v-4H4.500a2 2 0 0 1-2-2V5.500a2 2 0 0 1 2-2ZM8 10.300h.01m4 0h.01m4 0h.01" />,
+  users: <><circle cx="9" cy="8" r="3.7" /><path d="M2 20c0-4 2.8-6.3 7-6.300s7 2.3 7 6.300H2ZM15.5 4.600a3.7 3.7 0 0 1 0 6.800M18.3 14.600c2.3.8 3.7 2.7 3.7 5.4" /></>,
+  settings: <><circle cx="12" cy="12" r="3.2" /><path d="M10.2 2.500h3.600l.6 2.7 1.7.9 2.6-.9 1.8 3.1-2 1.900v1.900l2 1.9-1.8 3.1-2.6-.9-1.7.9-.6 2.700h-3.600l-.6-2.7-1.7-.9-2.6.9-1.8-3.1 2-1.900v-1.900l-2-1.9 1.8-3.1 2.6.9 1.7-.9.6-2.700Z" transform="translate(0 .85)" /></>,
+};
+
+function ChatArt() {
+  const id = useId();
+  return <svg className="home-object home-object-chat" viewBox="0 0 130 92" aria-hidden="true">
+    <defs><linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d98d9b" /><stop offset="1" stopColor="#a34a66" /></linearGradient>
+      <linearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fbe0cb" /><stop offset="1" stopColor="#e9b89f" /></linearGradient></defs>
+    <path fill={`url(#${id}a)`} d="M42 7 118 1q8-.5 8.5 7l1.5 37q.3 8-7.5 8.600l-9 .7 2 13-14-12-55 4.200q-8 .6-8.5-7L34 16q-.2-8.3 8-9Z" />
+    <path stroke="#fff" strokeOpacity=".8" strokeWidth="3" strokeLinecap="round" d="m52 25 56-4.300M53 39l38-3" />
+    <path fill={`url(#${id}b)`} d="m9 49 47-3q6-.3 6.3 5.500L63 70q.3 6-5.8 6.400L23 79 12 90l1-10.5-3-.200q-6-.3-6.3-6L3 55.500Q2.7 49.5 9 49Z" />
+    <path stroke="#a4604f" strokeOpacity=".6" strokeWidth="2.5" strokeLinecap="round" d="m15 59 34-2.200M15.5 67.5 38 66" />
   </svg>;
 }
 
-function Feature({ name, description, kind, open, actionLabel, children }: {
-  name: string; description: string; kind: 'bible' | 'songs' | 'remote' | 'blade';
-  open?: () => void; actionLabel?: string; children?: React.ReactNode;
+function DevicesArt() {
+  const id = useId();
+  return <svg className="home-object home-object-devices" viewBox="0 0 150 104" aria-hidden="true">
+    <defs><linearGradient id={`${id}a`} x1="0" y1="1" x2="1" y2="0"><stop stopColor="#55182f" /><stop offset=".5" stopColor="#a03c50" /><stop offset="1" stopColor="#6d2440" /></linearGradient>
+      <linearGradient id={`${id}b`} x1="0" y1="1" x2="1" y2="0"><stop stopColor="#8d2f43" /><stop offset="1" stopColor="#f0906a" /></linearGradient></defs>
+    <path fill="#2a1418" stroke="#d6a56b" strokeWidth="1.5" d="m67 14 74-11q6-.7 5.6 5l-6 86q-.5 6-6.5 6L56 99q-6 0-5-6L62 19q.7-4.4 5-5Z" />
+    <path fill={`url(#${id}a)`} d="m68.5 19.5 71-10.5-6 85.500L57 93.500l11.5-74Z" />
+    <path fill="#fff" fillOpacity=".09" d="M68.5 19.5 139.5 9l-2 28L62 62l6.5-42.500Z" />
+    <path fill="#2a1418" stroke="#d6a56b" strokeWidth="1.5" d="m21 47 38-5.500q5-.7 4.5 4.500l-4.8 50q-.5 5-5.5 5L8 100.500q-5 0-4-5l12-44q1-4 5-4.500Z" />
+    <path fill={`url(#${id}b)`} d="m21.5 51.5 37-5.3-4.8 50L9 95.500l12.5-44Z" />
+  </svg>;
+}
+
+function Card({ area, title, label, description, icon, photo, art, open, children }: {
+  area: string; title: ReactNode; label: string; description: string; icon: keyof typeof icons;
+  photo?: string; art?: ReactNode; open: () => void; children?: ReactNode;
 }) {
-  return <article className={`home-card home-card-${kind}${open ? '' : ' home-card-future'}`}>
-    {open && <button type="button" className="home-card-hit" aria-label={actionLabel ?? `Open ${name}`} onClick={open} />}
-    <div className="home-card-copy"><span className="home-card-number">{kind === 'bible' ? '01' : kind === 'songs' ? '02' : kind === 'remote' ? '03' : '04'}</span>
-      <h2>{name}</h2><p>{description}</p>{!open && <span className="home-coming">COMING SOON</span>}</div>
-    <Art kind={kind} />
-    {open && <span className="home-arrow" aria-hidden="true">↗</span>}
+  return <article className={`home-card home-card-${area} ${photo ? 'is-photo' : 'is-paper'}`}>
+    <div className="home-art">{photo ? <img src={photo} alt="" className="home-photo" /> : art}</div>
+    <div className="home-card-copy">
+      <svg className="home-icon" viewBox="0 0 24 24" aria-hidden="true">{icons[icon]}</svg>
+      <div><h2>{title}</h2><p>{description}</p></div>
+    </div>
+    <span className="home-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 12h15m-6-6 6 6-6 6" /></svg></span>
+    <button type="button" className="home-card-hit" aria-label={`Open ${label}`} onClick={open} />
     {children}
   </article>;
 }
 
-export function Home({ openBible, openSongs, openRemote, openObs, openAnnouncements, displays, projectorDisplayId, openStage }: {
-  openBible: () => void; openSongs: () => void; openRemote: () => void; openObs: () => void; openAnnouncements: () => void;
-  displays: DisplayInfo[] | null; projectorDisplayId: number | null; openStage: () => void;
-}) {
+function RemoteSwitch({ openRemote }: { openRemote: () => void }) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [showQr, setShowQr] = useState(false);
-  const obs = useObsControl().state?.connection ?? 'disconnected';
+  const [open, setOpen] = useState(false);
   const refreshId = useRef(0);
   const busyRef = useRef(false);
+  const details = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,68 +108,95 @@ export function Home({ openBible, openSongs, openRemote, openObs, openAnnounceme
     catch { setError('The address was selected for this session but could not be saved.'); }
   }
 
-  async function toggleRemote() {
+  async function toggle() {
     if (busyRef.current || !status) return;
     if (!status.running && !configured) { openRemote(); return; }
     if (!status.running && (!address || !status.addresses.includes(address))) {
-      setError('Choose an available network address before starting Remote.'); return;
+      setError('Choose an available network address before starting Remote.'); setOpen(true); return;
     }
     if (status.running && !window.confirm('Stopping Remote also disconnects OBS browser outputs and Projector Mirror. Continue?')) return;
     busyRef.current = true; setBusy(true); setError(''); setNotice('');
     try {
       const next = status.running ? await window.presenter.stopRemote() : await window.presenter.startRemote(address);
-      refreshId.current++; setStatus(next); setShowQr(false);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+      refreshId.current++; setStatus(next); setOpen(next.running);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); setOpen(true); }
     finally { busyRef.current = false; setBusy(false); }
   }
+
+  function close() { setOpen(false); requestAnimationFrame(() => details.current?.focus({ preventScroll: true })); }
 
   const running = Boolean(status?.running);
   const usableAddress = Boolean(address && status?.addresses.includes(address));
   const url = status?.url;
+  const failed = Boolean(error || status?.error);
+  const short = busy ? (running ? 'Stopping…' : 'Starting…') : failed ? 'Check' : running ? 'On' : 'Off';
   const stateLabel = busy ? (running ? 'Stopping…' : 'Starting…') : status?.error ? 'Connection failed' : running ? 'Remote enabled' : error ? 'Action failed' : 'Remote off';
-  return <section className="home-page" aria-labelledby="home-title">
-    <header className="home-heading"><div><p className="eyebrow">BETHEL PRESENTER · CONTROL CENTRE</p>
-      <h1 id="home-title">Prepare with peace.</h1><p>Everything you need for a thoughtful presentation, in one place.</p></div>
-      <span className="home-offline">DESIGNED FOR OFFLINE USE</span></header>
-    <div className="home-cards">
-      <Feature name="Bible" description="Read and present Scripture." kind="bible" open={openBible} actionLabel="Open Bible" />
-      <Feature name="Songs" description="Prepare lyrics and lead worship." kind="songs" open={openSongs} actionLabel="Open Songs" />
-      <Feature name="Remote" description="Control your presentation from a phone." kind="remote" open={openRemote} actionLabel="Open Remote settings">
-        <div className="home-remote-controls">
-          <div className="home-remote-row"><span>Enable Remote</span><button type="button" role="switch" aria-label="Enable Remote"
-            aria-checked={running} disabled={!status || configured === null || busy} onClick={() => void toggleRemote()}
-            className="home-switch"><span /></button></div>
-          <div className={`home-remote-state${running && !status?.error ? ' is-on' : ''}${!running && (error || status?.error) ? ' is-error' : ''}`} role="status">
-            <span aria-hidden="true" />{stateLabel}</div>
-          {!running && configured && <label className="home-address">Network address
-            <select value={usableAddress ? address : ''} disabled={busy || !status} onChange={(event) => chooseAddress(event.target.value)}>
-              <option value="">Choose address…</option>
-              {status?.addresses.map((item) => <option value={item} key={item}>{item}{item === '127.0.0.1' ? ' · this PC only' : ''}</option>)}
-            </select></label>}
-          {!running && configured === false && <button type="button" className="home-text-button" onClick={openRemote}>Set a remote code first →</button>}
-          {!running && configured && address && !usableAddress && <p className="home-inline-warning">Saved address unavailable. Choose another.</p>}
-          {running && url && <div className="home-remote-tools">
-            {status.address !== '127.0.0.1' && <button type="button" onClick={() => setShowQr(!showQr)} aria-expanded={showQr}>QR code</button>}
-            <button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setNotice('Address copied.'))
-              .catch(() => setError('Could not copy the address. Open Remote settings to copy it manually.'))}>Copy link</button>
-          </div>}
-          {running && status?.address === '127.0.0.1' && <p className="home-inline-warning">This address works only on this PC.</p>}
-          {running && <p className="home-inline-note">Unencrypted HTTP · trusted staff-only network.</p>}
-          {(error || status?.error) && <p className="home-inline-warning" role="alert">{error || status?.error}</p>}
-          {notice && <p className="home-inline-note" role="status">{notice}</p>}
-          {showQr && running && url && <div className="home-qr-panel" role="region" aria-label="Remote QR code">
-            <button type="button" className="home-qr-close" aria-label="Close remote QR code" onClick={() => setShowQr(false)}>×</button>
-            <RemoteQr url={url} compact /><p>Scan, enter the code, then approve this device in Remote settings.</p>
-          </div>}
-        </div>
-      </Feature>
-      <Feature name="OBS Remote" description="Switch scenes and run the broadcast." kind="blade" open={openObs} actionLabel="Open OBS Remote">
-        <div className={`home-remote-state${obs === 'connected' ? ' is-on' : ''}`} role="status"><span aria-hidden="true" />{connectionLabels[obs]}</div>
-        <div className="home-future-actions"><button type="button" className="home-text-button" onClick={openRemote}>Configure existing OBS outputs →</button></div>
-      </Feature>
+  return <div className="home-remote" onKeyDown={(event) => { if (open && event.key === 'Escape') { event.preventDefault(); close(); } }}>
+    <button type="button" role="switch" aria-label="Enable Remote" aria-checked={running} className="home-switch"
+      disabled={!status || configured === null || busy} onClick={() => void toggle()}><span /></button>
+    <button type="button" ref={details} className={`home-remote-details${failed ? ' is-error' : ''}`} aria-expanded={open}
+      aria-label={`Remote connection: ${short}`} onClick={() => setOpen(!open)}>{short}<span aria-hidden="true">▾</span></button>
+    {open && <div className="home-remote-panel" role="region" aria-label="Remote connection">
+      <button type="button" className="home-panel-close" aria-label="Close remote connection" onClick={close}>×</button>
+      <div className={`home-remote-state${running && !status?.error ? ' is-on' : ''}${!running && failed ? ' is-error' : ''}`} role="status">
+        <span aria-hidden="true" />{stateLabel}</div>
+      {!running && configured && <label className="home-address">Network address
+        <select value={usableAddress ? address : ''} disabled={busy || !status} onChange={(event) => chooseAddress(event.target.value)}>
+          <option value="">Choose address…</option>
+          {status?.addresses.map((item) => <option value={item} key={item}>{item}{item === '127.0.0.1' ? ' · this PC only' : ''}</option>)}
+        </select></label>}
+      {!running && configured === false && <button type="button" className="home-text-button" onClick={openRemote}>Set a remote code first →</button>}
+      {!running && configured && address && status && !usableAddress && <p className="home-inline-warning">Saved address unavailable. Choose another.</p>}
+      {running && url && <p className="home-remote-url">{url}</p>}
+      {running && url && <div className="home-remote-tools"><button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setNotice('Address copied.'))
+        .catch(() => setError('Could not copy the address. Open Remote settings to copy it manually.'))}>Copy link</button></div>}
+      {running && status?.address === '127.0.0.1' && <p className="home-inline-warning">This address works only on this PC.</p>}
+      {(error || status?.error) && <p className="home-inline-warning" role="alert">{error || status?.error}</p>}
+      {notice && <p className="home-inline-note" role="status">{notice}</p>}
+      {running && url && status?.address !== '127.0.0.1' && <div role="group" aria-label="Remote QR code">
+        <RemoteQr url={url} compact /><p>Scan, enter the code, then approve this device in User Management.</p></div>}
+      {running && <p className="home-inline-note">Unencrypted HTTP · trusted staff-only network.</p>}
+    </div>}
+  </div>;
+}
+
+export function Home(props: {
+  openBible: () => void; openSongs: () => void; openAnnouncements: () => void; openMedia: () => void; openStage: () => void;
+  openRemote: () => void; openObs: () => void; openOutputs: () => void; openChat: () => void; openDevices: () => void; openSettings: () => void;
+}) {
+  const obs = useObsControl().state?.connection;
+  return <section className="home-page" aria-labelledby="home-title"><div className="home-canvas">
+    <header className="home-verse">
+      <img src={vineArt} alt="" className="home-vine" />
+      <p className="home-kicker">Bethel Presenter</p>
+      <h1 id="home-title">Serve the <span>LORD with</span> gladness.</h1>
+      <svg className="home-flourish" viewBox="0 0 184 28" aria-hidden="true"><path d="M1 25C38 4 74 14 104 18c30 4 56 0 79-16-20 21-49 26-80 22C71 20 38 11 1 25Z" /></svg>
+      <p className="home-reference">Psalm 100:2</p>
+    </header>
+    <div className="home-row home-row-1">
+    <Card area="bible" title="Bible" label="Bible" description="Read and present Scripture." icon="bible" photo={bibleArt} open={props.openBible} />
+    <Card area="songs" title="Songs" label="Songs" description="Prepare lyrics and lead worship." icon="songs" photo={songsArt} open={props.openSongs} />
     </div>
-    <HomeStage displays={displays} projectorDisplayId={projectorDisplayId} remoteUrl={running && url ? url : null} openControls={openStage} />
-    <div className="home-future"><div><span className="home-future-icon" aria-hidden="true">✦</span><div><strong>Bethel Announcements</strong><p>Sync from the church website, then show them even when offline.</p></div></div><button type="button" className="button button-outline" onClick={openAnnouncements}>Open Announcements</button></div>
-    <p className="home-footnote">Early testing build · Check your phone, OBS and projector before a service. Remote uses unencrypted local HTTP; use a trusted staff-only network.</p>
-  </section>;
+    <div className="home-row home-row-2">
+    <Card area="announcements" title="Bethel Announcements" label="Announcements" description="Website posts as readable slides." icon="announcements"
+      art={<img src={notesArt} alt="" className="home-object home-object-notes" />} open={props.openAnnouncements} />
+    <Card area="media" title="Media" label="Media" description="Images, videos and backgrounds." icon="media" photo={mediaArt} open={props.openMedia} />
+    <Card area="stage" title="Stage View" label="Stage View" description="Words, timer and messages for the stage." icon="stage" photo={stageArt} open={props.openStage} />
+    </div>
+    <div className="home-row home-row-3">
+    <Card area="remote" title="Presenter Remote" label="Presenter Remote" description="Control Presenter from a phone." icon="remote"
+      art={<img src={phoneArt} alt="" className="home-object home-object-phone" />} open={props.openRemote}><RemoteSwitch openRemote={props.openRemote} /></Card>
+    <Card area="obs" title="OBS Remote" label="OBS Remote" description="Control scenes and streaming in OBS." icon="obs"
+      art={<img src={consoleArt} alt="" className="home-object home-object-console" />} open={props.openObs}>
+      {obs && <span className={`home-obs-state${obs === 'connected' ? ' is-on' : ''}`} role="status"><span aria-hidden="true" />{connectionLabels[obs]}</span>}</Card>
+    <Card area="overlays" title="Stream overlays & Mirror" label="Stream overlays and Mirror" description="Show lyrics and verses in OBS." icon="overlays"
+      art={<img src={monitorArt} alt="" className="home-object home-object-monitor" />} open={props.openOutputs} />
+    <div className="home-pair">
+    <Card area="chat" title="Chat" label="Chat" description="Message approved team devices." icon="chat" art={<ChatArt />} open={props.openChat} />
+    <Card area="users" title="User Management" label="User Management" description="Approve and remove devices." icon="users" art={<DevicesArt />} open={props.openDevices} />
+    </div>
+    <Card area="settings" title="Settings" label="Settings" description="Display, Bible, songs, sync and keys." icon="settings"
+      art={<img src={knobArt} alt="" className="home-object home-object-knob" />} open={props.openSettings} />
+    </div>
+  </div></section>;
 }

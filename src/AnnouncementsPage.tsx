@@ -61,10 +61,12 @@ export function AnnouncementsPage({ projection, active, busy, perform, appearanc
   const items = [...library?.announcements ?? []].sort((left, right) => order(left).localeCompare(order(right)));
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const slides = selected ? announcementSlides(selected, language) : [];
-  const position = Math.min(index, Math.max(0, slides.length - 1));
   const liveSong = projection?.status === 'live' ? projection.song : null;
   const liveIndex = selected && liveSong && !liveSong.id && liveSong.title === announcementTitle(selected) &&
     JSON.stringify(liveSong.slides) === JSON.stringify(slides) ? liveSong.index : -1;
+  // While this announcement is Live, Previous and Next always count from the slide on screen.
+  const position = liveIndex >= 0 ? liveIndex : Math.min(index, Math.max(0, slides.length - 1));
+  useEffect(() => { if (liveIndex >= 0) setIndex(liveIndex); }, [liveIndex]);
   const backgroundId = mediaLibrary?.backgroundId;
   const backgroundColor = backgroundId === 'solid-cream' ? 'cream' : backgroundId === 'solid-wine' ? 'wine' : 'black';
   const background = backgroundId && backgroundColor === 'black' ? mediaLibrary?.items.find((item) => item.id === backgroundId) ?? null : null;

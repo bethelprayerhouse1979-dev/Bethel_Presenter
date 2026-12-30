@@ -47,7 +47,7 @@ export function RemoteChat({ open, setOpen, stageOpen }: { open: boolean; setOpe
     return () => window.clearTimeout(timer);
   }, [newest?.id, open]);
 
-  if (!state || (!state.running && !messages.length)) return null;
+  if (!state || (!open && !state.running && !messages.length)) return null;
 
   function show() { setOpen(true); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }
   function close() { setOpen(false); requestAnimationFrame(() => handle.current?.focus({ preventScroll: true })); }

@@ -16,6 +16,19 @@
   font-weight: 400 700;
 }
 
+@font-face {
+  font-family: Newsreader;
+  src: url('./assets/Newsreader-Variable.ttf') format('truetype');
+  font-weight: 200 800;
+}
+
+@font-face {
+  font-family: Newsreader;
+  src: url('./assets/Newsreader-Italic-Variable.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 200 800;
+}
+
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Inter, "Noto Sans Tamil", "Segoe UI", sans-serif; }
 button { font: inherit; }
@@ -183,6 +196,15 @@ textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; color: v
 .service-list button { flex: none; }
 .service-song-controls { flex: none; min-width: 0; }
 .service-bar button { white-space: nowrap; }
+/* On Home a wide window shows the logo, shortcuts and output controls in one row. */
+.app-top { flex: none; }
+@media (min-width: 1500px) {
+  .app[data-page='home'][data-output='closed'] .app-top { display: flex; align-items: center; gap: 22px; padding: 10px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .app[data-page='home'][data-output='closed'] .header { display: contents; }
+  .app[data-page='home'][data-output='closed'] .header-actions { order: 2; }
+  .app[data-page='home'][data-output='closed'] .service-bar { order: 1; flex: 1; min-width: 0; padding: 4px 22px; border: 0; border-inline: 1px solid var(--border); }
+  .app[data-page='home'][data-output='closed'] .service-list { justify-content: safe center; }
+}
 .service-bar button[aria-pressed='true'] { border-color: var(--accent); background: var(--soft); }
 .media-page, .settings-page { height: 100%; overflow: auto; }
 .media-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

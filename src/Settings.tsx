@@ -10,11 +10,12 @@ import './settings.css';
 
 const tabs = ['Display', 'Bible', 'Songs', 'Sync', 'Remote', 'Keyboard'] as const;
 export type SettingsTab = typeof tabs[number];
+export type SettingsSection = 'devices' | 'outputs';
 const languages: BibleLanguage[] = ['tamil', 'english', 'malayalam', 'hindi', 'telugu'];
 export const bibleLibraryChanged = 'presenter-bible-library-changed';
 
 export function Settings(props: {
-  initialTab: SettingsTab; displays: DisplayInfo[] | null; selectedDisplay: number | null;
+  initialTab: SettingsTab; initialSection: SettingsSection | null; displays: DisplayInfo[] | null; selectedDisplay: number | null;
   setSelectedDisplay: (id: number) => void; displayError: string | null; loadingDisplays: boolean;
   refreshDisplays: () => Promise<void>; active: boolean; busy: boolean; projection: ProjectionState | null;
   perform: (action: () => Promise<ProjectionState>) => Promise<boolean>;
@@ -187,7 +188,7 @@ export function Settings(props: {
         <MediaSettings library={props.mediaLibrary} busy={props.mediaBusy} performMedia={props.performMedia} section="sync" />
       </div>
       <div id="settings-panel-Remote" role="tabpanel" aria-labelledby="settings-tab-Remote" hidden={tab !== 'Remote'}>
-        {tab === 'Remote' && <RemoteAccessSettings />}
+        {tab === 'Remote' && <RemoteAccessSettings section={props.initialSection} />}
       </div>
       <div id="settings-panel-Keyboard" role="tabpanel" aria-labelledby="settings-tab-Keyboard" hidden={tab !== 'Keyboard'}>
         {tab === 'Keyboard' && <KeyboardSettings />}
@@ -196,7 +197,7 @@ export function Settings(props: {
   </section>;
 }
 
-function RemoteAccessSettings() {
+function RemoteAccessSettings({ section }: { section: SettingsSection | null }) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [address, setAddress] = useState('');
@@ -206,6 +207,9 @@ function RemoteAccessSettings() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const refreshId = useRef(0);
+  const devices = useRef<HTMLElement>(null);
+  const loaded = status !== null;
+  useEffect(() => { if (loaded && section === 'devices') devices.current?.scrollIntoView(); }, [loaded, section]);
 
   useEffect(() => {
     let active = true;
@@ -300,7 +304,7 @@ function RemoteAccessSettings() {
     }}>Copy remote address</button>}
     {status?.error && <p className="error" role="alert">{status.error}</p>}
     <p className="muted">Listening does not verify Wi-Fi reachability. Changing the code revokes all approvals.</p>
-    <section className="settings-device-list" aria-label="Remote devices">
+    <section ref={devices} className="settings-device-list" aria-label="Remote devices">
     <h3>Remote devices</h3>
     <p className="muted">Approval shows access rights, not whether a device is currently online.</p>
     <h4>Approval requests</h4>
@@ -325,6 +329,6 @@ function RemoteAccessSettings() {
     </section>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <ObsSettings remoteUrl={status?.url ?? null} />
+    <ObsSettings remoteUrl={status?.url ?? null} show={section === 'outputs'} />
   </section>;
 }

@@ -12,7 +12,7 @@
     "build": "npm run typecheck && vite build && tsc -p tsconfig.electron.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test tests\\app.test.cjs tests\\song-sync.test.cjs tests\\song-atomic-write.test.cjs tests\\media-sync.test.cjs tests\\media-atomic-write.test.cjs tests\\remote-qr.test.cjs tests\\obs-control.test.cjs tests\\obs-remote.test.cjs && node --test --test-concurrency=1 tests\\announcements.test.cjs tests\\remote-chat.test.cjs tests\\announcements-chat-ui.test.cjs tests\\stage.test.cjs tests\\stage-ui.test.cjs",
+    "test": "npm run build && node --test tests\\app.test.cjs tests\\song-sync.test.cjs tests\\song-atomic-write.test.cjs tests\\media-sync.test.cjs tests\\media-atomic-write.test.cjs tests\\remote-qr.test.cjs tests\\obs-control.test.cjs tests\\obs-remote.test.cjs && node --test --test-concurrency=1 tests\\announcements.test.cjs tests\\remote-chat.test.cjs tests\\announcements-chat-ui.test.cjs tests\\stage.test.cjs tests\\stage-ui.test.cjs tests\\regressions.test.cjs tests\\regressions-ui.test.cjs",
     "package:windows": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {
@@ -66,6 +66,10 @@
       {
         "from": "src\\assets\\baloothambi2-OFL.txt",
         "to": "licenses\\baloothambi2-OFL.txt"
+      },
+      {
+        "from": "src\\assets\\newsreader-OFL.txt",
+        "to": "licenses\\newsreader-OFL.txt"
       },
       {
         "from": "src\\assets\\notosanstamil-OFL.txt",

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isStageNext, stageDisplay } from '../shared/stage';
 import type { StageOutput } from '../shared/stage';
 import type { DisplayInfo } from '../shared/display';
@@ -9,8 +9,8 @@ import './stage.css';
 const choices: { output: StageOutput; name: string }[] = [
   { output: 'link', name: 'Link only' }, { output: 'second', name: 'Second screen + link' }, { output: 'third', name: 'Third screen + link' }];
 
-export function HomeStage({ displays, projectorDisplayId, remoteUrl, openControls }: {
-  displays: DisplayInfo[] | null; projectorDisplayId: number | null; remoteUrl: string | null; openControls: () => void;
+export function StagePage({ displays, projectorDisplayId, openControls }: {
+  displays: DisplayInfo[] | null; projectorDisplayId: number | null; openControls: () => void;
 }) {
   const { state, error, setError, run } = useStage();
   const [preferences, setPreferences] = useState(stagePreferences);
@@ -18,6 +18,19 @@ export function HomeStage({ displays, projectorDisplayId, remoteUrl, openControl
   const busyRef = useRef(false);
   const [showQr, setShowQr] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      window.presenter.getRemoteStatus().then((status) => { if (active && current === request) setRemoteUrl(status.running ? status.url : null); })
+        .catch(() => { if (active && current === request) setRemoteUrl(null); });
+    };
+    const unsubscribe = window.presenter.onRemoteChanged(refresh);
+    refresh();
+    return () => { active = false; unsubscribe(); };
+  }, []);
   const enabled = Boolean(state?.enabled);
   const output = enabled && state ? state.output : preferences.output;
   const next = enabled && state ? state.next : preferences.next;
@@ -39,6 +52,8 @@ export function HomeStage({ displays, projectorDisplayId, remoteUrl, openControl
   function toggle() {
     void change(async () => {
       setShowQr(false); setCopied(false);
+      // The next part may have been changed in the Stage view controls, so keep that choice when turning off.
+      if (enabled) setPreferences((current) => ({ ...current, next }));
       await run(() => enabled ? window.presenter.stopStage() : window.presenter.startStage({ ...stagePreferences(), output, next }));
     });
   }
@@ -48,13 +63,13 @@ export function HomeStage({ displays, projectorDisplayId, remoteUrl, openControl
     if (enabled) void run(() => window.presenter.setStageNext(value));
   }
 
-  return <section className="home-stage" aria-labelledby="home-stage-title">
-    <div className="home-stage-intro"><h2 id="home-stage-title">Stage view</h2>
+  return <section className="stage-page" aria-labelledby="stage-page-title">
+    <div className="stage-page-intro"><h1 id="stage-page-title">Stage view</h1>
       <p>A black screen for the platform: the Live words, what comes next, a red timer and your typed messages.</p>
-      <div className="home-stage-switch"><span>Enable Stage view</span><button type="button" role="switch" aria-label="Enable Stage view" aria-checked={enabled}
-        className="home-switch" disabled={!state || busy} onClick={toggle}><span /></button></div>
+      <div className="stage-page-switch"><span>Enable Stage view</span><button type="button" role="switch" aria-label="Enable Stage view" aria-checked={enabled}
+        className="stage-switch" disabled={!state || busy} onClick={toggle}><span /></button></div>
       {enabled && <button type="button" className="button button-outline compact" onClick={openControls}>Timer and quick type</button>}</div>
-    <fieldset className="home-stage-outputs" disabled={!state || busy}><legend>Where to show it</legend>
+    <fieldset className="stage-page-outputs" disabled={!state || busy}><legend>Where to show it</legend>
       {choices.map((choice) => {
         const display = screenFor(choice.output);
         const projector = display !== null && display.id === projectorDisplayId;
@@ -63,15 +78,15 @@ export function HomeStage({ displays, projectorDisplayId, remoteUrl, openControl
           <span><strong>{choice.name}</strong><small>{choice.output === 'link' ? 'Phone, tablet or TV browser on the same network'
             : !display ? 'Not connected' : projector ? `${display.label} · used by the projector` : `${display.label} · ${display.width} × ${display.height}`}</small></span></label>;
       })}</fieldset>
-    <div className="home-stage-link">
+    <div className="stage-page-link">
       <label>Next part of a song<select value={next} onChange={(event) => chooseNext(event.target.value)}>
         <option value="stanza">Whole next stanza</option><option value="line">First line only</option></select></label>
-      {enabled && (url ? <><p className="home-stage-url">{url}</p><div className="home-remote-tools">
+      {enabled && (url ? <><p className="stage-page-url">{url}</p><div className="home-remote-tools">
         <button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setError('Could not copy the link. Type it on the device instead.'))}>{copied ? 'Copied' : 'Copy stage link'}</button>
         <button type="button" aria-expanded={showQr} onClick={() => setShowQr(!showQr)}>{showQr ? 'Hide QR' : 'Show QR'}</button></div>
         {showQr && <RemoteQr url={url} compact />}
-        <p className="home-stage-note">A new device asks for the remote code, then your approval in Remote settings.</p></>
-        : <p className="home-stage-note">{output === 'link' ? 'Turn on Remote above. The link needs it.' : 'Turn on Remote above to use the link as well.'}</p>)}
+        <p className="stage-page-note">A new device asks for the remote code, then your approval in Remote settings.</p></>
+        : <p className="stage-page-note">{output === 'link' ? 'Turn on Presenter Remote on the Home page. The link needs it.' : 'Turn on Presenter Remote on the Home page to use the link as well.'}</p>)}
       {state?.notice && <p className="home-inline-warning" role="status">{state.notice}</p>}
       {error && <p className="home-inline-warning" role="alert">{error}</p>}
     </div>

@@ -1,4 +1,4 @@
-import { branchKeyConfigured, getBranchKey, saveBranchKey, saveWebsiteEndpoint, websiteEndpoint } from './branchKey.cjs';
+import { branchKeyConfigured, checkWebsiteConnection, getBranchKey, saveBranchKey, saveWebsiteEndpoint, websiteEndpoint } from './branchKey.cjs';
 import { stageDownloadedWebsiteSnapshot } from './songs.cjs';
 import type { SongStage } from '../shared/songs';
 
@@ -42,6 +42,7 @@ export async function getWebsiteSyncStatus(): Promise<{ endpoint: string | null;
 
 export async function configureWebsiteSync(endpoint: unknown, key: unknown): Promise<{ endpoint: string; branchKeyConfigured: boolean }> {
   if (typeof key !== 'string') throw new Error('The branch key must be text.');
+  checkWebsiteConnection(endpoint, key);
   const currentKeyAvailable = await branchKeyConfigured();
   if (key.length === 0 && !currentKeyAvailable) {
     throw new Error('Enter the branch key issued for this Presenter before saving the connection.');

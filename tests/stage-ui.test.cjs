@@ -25,6 +25,7 @@ const song = { title: 'Fictional song', index: 0, appearance: { font: 'baloo', s
 
 test('stage view shows on a chosen extra screen and falls back to the link', { timeout: 60_000 }, async (t) => {
   const { app, page } = await launch(t);
+  await page.getByRole('button', { name: 'Open Stage View' }).click();
   assert.equal(await page.getByRole('radio', { name: /Second screen \+ link/ }).isDisabled(), true);
   await app.evaluate(({ screen }) => {
     const main = screen.getPrimaryDisplay();
@@ -75,14 +76,17 @@ test('stage view shows on a chosen extra screen and falls back to the link', { t
   await closed;
   await page.getByText(/stage screen disconnected\. Stage view continues on the link only/).first().waitFor();
   assert.equal(await page.getByRole('radio', { name: /Link only/ }).isChecked(), true);
+  // On a small screen the open chat panel covers the switch.
+  await page.getByRole('button', { name: 'Close phone chat' }).click();
   await page.getByRole('switch', { name: 'Enable Stage view' }).click();
   await page.waitForFunction(async () => !(await window.presenter.getStage()).enabled);
 });
 
 test('a device is approved once and then follows the stage link', { timeout: 60_000 }, async (t) => {
   const { app, page } = await launch(t);
+  await page.getByRole('button', { name: 'Open Stage View' }).click();
   await page.getByRole('switch', { name: 'Enable Stage view' }).click();
-  await page.getByText('Turn on Remote above. The link needs it.').waitFor();
+  await page.getByText('Turn on Presenter Remote on the Home page. The link needs it.').waitFor();
   await page.evaluate(async () => { await window.presenter.saveRemoteCode('fictional-stage-code'); await window.presenter.startRemote('127.0.0.1'); });
   await page.getByText('http://127.0.0.1:47836/stageview').waitFor();
   await page.getByRole('button', { name: 'Show QR' }).click();

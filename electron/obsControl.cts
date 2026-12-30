@@ -44,6 +44,7 @@ let state: ObsControlState = { connection: 'disconnected', host: '127.0.0.1', po
 let session: Session | null = null;
 let attempt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let abandon: (() => void) | null = null;
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 let notify: (state: ObsControlState) => void = () => {};
 let loaded: Promise<void> | null = null;
@@ -112,7 +113,10 @@ function initialize(): Promise<void> {
   loaded ??= serialized(async () => {
     try {
       const saved = await readSettings();
-      if (saved) update({ ...saved, passwordSaved: await readPassword(saved.host, saved.port) !== null });
+      if (!saved) return;
+      // Applied first, so an unreadable password does not also lose the address.
+      update(saved);
+      update({ passwordSaved: await readPassword(saved.host, saved.port) !== null });
     } catch (error) {
       update({ error: `Saved OBS settings could not be loaded. ${error instanceof Error ? error.message : String(error)}` });
     }
@@ -169,6 +173,7 @@ function openSession(target: Target): Promise<Session> {
       else if (wasOpen) lost(current, error);
     };
     const timer = setTimeout(() => end(new ObsClosed(unreachable(target), true)), connectTimeout);
+    abandon = () => end(new ObsClosed('The OBS connection was cancelled.', false));
     socket.onerror = () => { /* A close event with the reason always follows. */ };
     socket.onclose = (event) => end(closeError(event.code, target, identified));
     socket.onmessage = (event: MessageEvent<unknown>) => {
@@ -390,6 +395,10 @@ function cancel(): void {
   const current = session;
   session = null;
   if (current) dispose(current, new Error('The OBS connection was closed.'));
+  // Also ends a connection that is still being opened, so stopping does not wait for its timeout.
+  const stop = abandon;
+  abandon = null;
+  stop?.();
 }
 
 export function startObsControl(onChange: (state: ObsControlState) => void): void {
@@ -440,7 +449,7 @@ export async function connectObs(value: unknown): Promise<ObsControlState> {
       if (request.password && request.savePassword) {
         if (secureStorage()) await writeFile(passwordPath(), safeStorage.encryptString(JSON.stringify({ version: 1, host, port, password: request.password })));
         else notice = 'Connected. The password was not saved because Windows secure storage is unavailable.';
-      } else if (request.password) await fs.rm(passwordPath(), { force: true });
+      } else if (!request.savePassword) await fs.rm(passwordPath(), { force: true });
       await writeFile(settingsPath(), JSON.stringify({ version: 1, host, port, autoConnect }));
     });
   } catch { notice = 'Connected, but the OBS connection settings could not be saved.'; }

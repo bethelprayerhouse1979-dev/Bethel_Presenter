@@ -5,12 +5,15 @@
   const get = (id) => document.getElementById(id);
   let busy = false;
   let image = '';
+  let artworkFailed = false;
   get('artwork').onerror = () => {
     image = '';
+    artworkFailed = true;
     get('output').hidden = true;
     document.title = 'OBS output · artwork unavailable';
     console.error('OBS artwork could not be loaded.');
   };
+  get('artwork').onload = () => { artworkFailed = false; };
   function fitText(text, maximum, minimum, height) {
     let low = minimum, high = maximum, best = 0;
     for (let step = 0; step < 12; step += 1) {
@@ -38,7 +41,7 @@
       if (artwork !== image) {
         image = artwork;
         if (artwork) get('artwork').src = artwork;
-        else get('artwork').removeAttribute('src');
+        else { artworkFailed = false; get('artwork').removeAttribute('src'); }
       }
       get('artwork').hidden = !artwork;
       get('artwork').style.opacity = config.opacity / 100;
@@ -65,6 +68,12 @@
         get('output').hidden = true;
         document.title = 'OBS output · text does not fit';
         console.error('OBS text or reference does not fit the configured area.');
+        return;
+      }
+      if (artworkFailed) {
+        // Stay hidden while the artwork is tried again, instead of flashing the text on the broadcast.
+        get('output').hidden = true;
+        document.title = 'OBS output · artwork unavailable';
         return;
       }
       document.title = referenceSize < 1.09 ? 'OBS output · reference reduced to fit' : 'Bethel Presenter OBS output';

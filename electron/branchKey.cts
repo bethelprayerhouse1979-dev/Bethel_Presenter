@@ -60,6 +60,14 @@ function normalizeWebsiteEndpoint(value: unknown): string {
   return endpoint.origin;
 }
 
+// Checks both parts before either is saved, so a rejected key never leaves the old key paired with a new address.
+export function checkWebsiteConnection(endpoint: unknown, key: string): void {
+  normalizeWebsiteEndpoint(endpoint);
+  if (key.length === 0) return;
+  if (!validKey(key)) throw new Error('Enter a valid branch key issued by the website.');
+  requireSecureStorage();
+}
+
 export function branchKeyConfigured(): Promise<boolean> {
   return serialized(async () => {
     return (await readSavedBranchKey()) !== null;

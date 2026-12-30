@@ -26,12 +26,18 @@ let queue: Promise<void> = Promise.resolve();
 let operationEpoch = 0;
 let pendingOperations = 0;
 
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const result = queue.then(task);
+  queue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+// Counts as a possible library change, so a remote send in progress is refused. Reads use enqueue().
 function serialized<T>(task: () => Promise<T>): Promise<T> {
   operationEpoch += 1;
   pendingOperations += 1;
-  const result = queue.then(task);
+  const result = enqueue(task);
   const settled = result.then((value) => { pendingOperations -= 1; return value; }, (error: unknown) => { pendingOperations -= 1; throw error; });
-  queue = settled.then(() => undefined, () => undefined);
   return settled;
 }
 
@@ -324,7 +330,7 @@ function applySnapshot(current: SongLibrary, snapshot: WebsiteSnapshot, replace:
 }
 
 export function getSongs(): Promise<SongLibrary> {
-  return serialized(async () => { await load(); return state(); });
+  return enqueue(async () => { await load(); return state(); });
 }
 
 export function updateSongs(value: unknown, generation: unknown): Promise<SongLibrary> {
@@ -340,16 +346,21 @@ export function updateSongs(value: unknown, generation: unknown): Promise<SongLi
   });
 }
 
-export function stageSongs(window: BrowserWindow, intent: unknown): Promise<SongStage | null> {
-  return serialized(async () => {
+// File dialogs stay outside the queue: phones and Go Live also wait for it.
+export async function stageSongs(window: BrowserWindow, intent: unknown): Promise<SongStage | null> {
+  await serialized(async () => {
     await load();
     if (intent !== 'merge' && intent !== 'replace' && intent !== 'restore') throw new Error('Invalid song operation.');
     staged = null;
-    const choice = await dialog.showOpenDialog(window, { title: intent === 'restore' ? 'Choose song backup' : 'Choose website song snapshot',
-      properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (choice.canceled) return null;
-    const file = choice.filePaths[0];
-    if (!file || withinHistory(file)) throw new Error('Choose a file outside the app-managed song history.');
+  });
+  if (intent !== 'merge' && intent !== 'replace' && intent !== 'restore') throw new Error('Invalid song operation.');
+  const choice = await dialog.showOpenDialog(window, { title: intent === 'restore' ? 'Choose song backup' : 'Choose website song snapshot',
+    properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (choice.canceled) return null;
+  const file = choice.filePaths[0];
+  if (!file || withinHistory(file)) throw new Error('Choose a file outside the app-managed song history.');
+  return serialized(async () => {
+    await load();
     const raw = await readUtf8(file);
     const parsed = parseJson(raw);
     const value = intent === 'restore' ? parseBackup(parsed) : parseWebsiteSnapshot(parsed);
@@ -449,17 +460,15 @@ export function resetSongs(confirmation: unknown): Promise<SongOperationResult> 
   });
 }
 
-export function exportSongBackup(window: BrowserWindow): Promise<string | null> {
+export async function exportSongBackup(window: BrowserWindow): Promise<string | null> {
+  await enqueue(load);
+  const choice = await dialog.showSaveDialog(window, { title: 'Save Presenter song backup', defaultPath: 'bethel-presenter-songs-backup.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (choice.canceled) return null;
+  const file = choice.filePath;
+  if (!file || withinUserData(file)) throw new Error('Choose a destination outside app-managed song data.');
   return serialized(async () => {
     await load();
-    const choice = await dialog.showSaveDialog(window, { title: 'Save Presenter song backup', defaultPath: 'bethel-presenter-songs-backup.json',
-      filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (choice.canceled) return null;
-    const file = choice.filePath;
-    if (!file || withinUserData(file)) {
-      throw new Error('Choose a destination outside app-managed song data.');
-    }
-
     const index = await readIndex();
     const data = JSON.stringify(backup(state()), null, 2);
     if (Buffer.byteLength(data, 'utf8') > maxBytes) throw new Error('Backup exceeds the 64 MB limit.');
@@ -472,8 +481,8 @@ export function exportSongBackup(window: BrowserWindow): Promise<string | null> 
   });
 }
 
-export function exportSongSubmission(window: BrowserWindow, ids: unknown): Promise<string | null> {
-  return serialized(async () => {
+export async function exportSongSubmission(window: BrowserWindow, ids: unknown): Promise<string | null> {
+  const data = await enqueue(async () => {
     await load();
     if (!Array.isArray(ids) || !ids.length || ids.length > 100_000 || ids.some((id: unknown) => typeof id !== 'string') ||
         new Set(ids).size !== ids.length) throw new Error('Choose at least one distinct song for export.');
@@ -492,13 +501,14 @@ export function exportSongSubmission(window: BrowserWindow, ids: unknown): Promi
     });
     const value = { format: 'bethel-presenter-songs', version: 1, intent: 'presenter-submission',
       createdAt: new Date().toISOString(), songCount: selected.length, songs: selected };
-    const data = JSON.stringify(value, null, 2);
-    if (Buffer.byteLength(data, 'utf8') > maxBytes) throw new Error('Submission exceeds the 64 MB limit.');
-    const choice = await dialog.showSaveDialog(window, { title: 'Export songs for website review',
-      defaultPath: 'bethel-presenter-song-submission.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (choice.canceled) return null;
-    if (!choice.filePath || withinUserData(choice.filePath)) throw new Error('Choose a destination outside app-managed song data.');
-    await writeExport(choice.filePath, data);
-    return 'Submission exported. The website does not yet support importing this format; nothing was uploaded.';
+    const text = JSON.stringify(value, null, 2);
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error('Submission exceeds the 64 MB limit.');
+    return text;
   });
+  const choice = await dialog.showSaveDialog(window, { title: 'Export songs for website review',
+    defaultPath: 'bethel-presenter-song-submission.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (choice.canceled) return null;
+  if (!choice.filePath || withinUserData(choice.filePath)) throw new Error('Choose a destination outside app-managed song data.');
+  await writeExport(choice.filePath, data);
+  return 'Submission exported. The website does not yet support importing this format; nothing was uploaded.';
 }

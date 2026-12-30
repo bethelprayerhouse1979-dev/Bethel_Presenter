@@ -79,16 +79,18 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
 
   useEffect(() => {
     let current = true;
-    const reload = () => {
+    const reload = (changed: boolean) => {
       window.presenter.getBibleLibrary().then((next) => {
-        if (current) { acceptLibrary(next); setPairRevision((value) => value + 1); }
+        if (current) { acceptLibrary(next); if (changed) setPairRevision((value) => value + 1); }
       }).catch((reason: unknown) => {
         if (current) setError(`Could not load Bible library: ${failureMessage(reason)}`);
       });
     };
-    reload();
-    window.addEventListener(bibleLibraryChanged, reload);
-    return () => { current = false; window.removeEventListener(bibleLibraryChanged, reload); };
+    // Opening or closing Bible settings alone keeps the chapter being read.
+    const libraryChanged = () => reload(true);
+    reload(false);
+    window.addEventListener(bibleLibraryChanged, libraryChanged);
+    return () => { current = false; window.removeEventListener(bibleLibraryChanged, libraryChanged); };
   }, [settingsOpen]);
 
   const primary = library?.editions.find((edition) => edition.id === library.primaryId && !edition.error);

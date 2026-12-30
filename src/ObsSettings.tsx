@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { obsArtwork, obsDefaults, obsSlots } from '../shared/obs';
 import type { ObsConfig, ObsSettings, ObsSlot } from '../shared/obs';
 import './obs.css';
 
-export function ObsSettings({ remoteUrl }: { remoteUrl: string | null }) {
+export function ObsSettings({ remoteUrl, show }: { remoteUrl: string | null; show: boolean }) {
   const [settings, setSettings] = useState<ObsSettings | null>(null);
   const [drafts, setDrafts] = useState<Record<ObsSlot, ObsConfig> | null>(null);
   const [slot, setSlot] = useState<ObsSlot>('A1');
@@ -19,6 +19,9 @@ export function ObsSettings({ remoteUrl }: { remoteUrl: string | null }) {
     }).catch((failure: unknown) => { if (active) setError(`Could not load OBS settings: ${String(failure)}`); });
     return () => { active = false; };
   }, []);
+  const section = useRef<HTMLElement>(null);
+  const loaded = settings !== null;
+  useEffect(() => { if (loaded && show) section.current?.scrollIntoView(); }, [loaded, show]);
   const draft = drafts?.[slot];
   useEffect(() => {
     let active = true;
@@ -59,7 +62,7 @@ export function ObsSettings({ remoteUrl }: { remoteUrl: string | null }) {
   const primary = sample === 'song' ? 'A fictional song line\nAnother fictional song line' :
     draft.bibleLanguage === 'secondary' ? '' : 'A fictional primary verse.';
   const secondary = sample === 'bible' && draft.bibleLanguage !== 'primary' ? 'A fictional secondary verse.' : '';
-  return <section className="obs-settings" aria-label="OBS output configuration">
+  return <section ref={section} className="obs-settings" aria-label="OBS output configuration">
     <h3>OBS outputs</h3>
     <p className="muted">View-only browser sources on the same local HTTP service. Songs show the complete slide as written. Blank, Stop and media hide lower thirds.</p>
     <div className="obs-layout">

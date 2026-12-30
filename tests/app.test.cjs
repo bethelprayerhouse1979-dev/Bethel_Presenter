@@ -20,17 +20,32 @@ test('home cards navigate and Remote remembers the selected network without star
   try {
     app = await electron.launch(options(userData));
     let page = await app.firstWindow();
-    await page.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await page.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     await page.getByRole('button', { name: 'Open Songs' }).click();
     await page.getByRole('region', { name: 'Song library' }).waitFor();
     await navigate(page, 'Home');
     await page.getByRole('heading', { name: 'OBS Remote' }).waitFor();
+    await page.locator('.home-card-obs').getByRole('status').getByText('Not connected').waitFor();
     await page.getByText('Bethel Announcements').waitFor();
     await page.getByRole('button', { name: 'Open OBS Remote' }).click();
     await page.getByRole('heading', { name: 'Connect to OBS Studio' }).waitFor();
     assert.equal((await page.evaluate(() => window.presenter.getObsControl())).connection, 'disconnected');
     await navigate(page, 'Home');
-    await page.getByRole('button', { name: 'Configure existing OBS outputs' }).click();
+    for (const [card, heading] of [['Media', 'Media gallery'], ['Stage View', 'Stage view'], ['Settings', 'Display & output']]) {
+      await page.getByRole('button', { name: `Open ${card}`, exact: true }).click();
+      await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+      await navigate(page, 'Home');
+    }
+    await page.getByRole('button', { name: 'Open Chat' }).click();
+    await page.getByText('Remote is off. Start it to send messages.').waitFor();
+    await page.getByRole('button', { name: 'Close phone chat' }).click();
+    await page.getByRole('button', { name: 'Open User Management' }).click();
+    await page.waitForFunction(() => { const box = document.querySelector('.settings-device-list')?.getBoundingClientRect(); return box && box.top >= 0 && box.top < innerHeight - 100; });
+    await navigate(page, 'Home');
+    await page.getByRole('button', { name: 'Open Stream overlays and Mirror' }).click();
+    await page.waitForFunction(() => { const box = document.querySelector('.obs-settings')?.getBoundingClientRect(); return box && box.top >= 0 && box.top < innerHeight - 100; });
+    await navigate(page, 'Home');
+    await page.getByRole('button', { name: 'Open Presenter Remote' }).click();
     await page.getByRole('heading', { name: 'Remote access' }).waitFor();
     await page.getByLabel('Set code', { exact: true }).fill('fictional-home-code');
     await page.getByLabel('Confirm code').fill('fictional-home-code');
@@ -38,20 +53,20 @@ test('home cards navigate and Remote remembers the selected network without star
     await page.getByText('Code saved. Any previously approved devices must reconnect and be approved again.').waitFor();
     await navigate(page, 'Home');
     const remoteSwitch = page.getByRole('switch', { name: 'Enable Remote' });
-    await page.getByLabel('Network address').waitFor();
     await remoteSwitch.click();
     await page.getByText('Choose an available network address before starting Remote.').waitFor();
     await page.getByLabel('Network address').selectOption('127.0.0.1');
     await remoteSwitch.click();
     await page.getByText('Remote enabled').waitFor();
     await page.getByText('This address works only on this PC.').waitFor();
-    assert.equal(await page.getByRole('button', { name: 'QR code' }).count(), 0);
+    assert.equal(await page.getByRole('group', { name: 'Remote QR code' }).count(), 0);
     page.once('dialog', (dialog) => dialog.accept());
     await remoteSwitch.click();
-    await page.getByText('Remote off').waitFor();
+    await page.getByRole('button', { name: 'Remote connection: Off' }).waitFor();
     await app.close();
     app = await electron.launch(options(userData));
     page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Remote connection: Off' }).click();
     await page.getByLabel('Network address').waitFor();
     assert.equal(await page.getByLabel('Network address').inputValue(), '127.0.0.1');
     assert.equal((await page.evaluate(() => window.presenter.getRemoteStatus())).running, false);
@@ -1648,7 +1663,7 @@ test('opens offline, navigates, and preserves appearance after restart', async (
     const requests = [];
     page.on('request', (request) => requests.push(request.url()));
     await page.context().setOffline(true);
-    await page.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await page.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     const defaults = await page.evaluate(() => window.presenter.getBibleLibrary());
     assert.equal(defaults.ready, true);
     assert.deepEqual(defaults.editions.map((edition) => edition.language), ['tamil', 'english']);
@@ -1657,7 +1672,7 @@ test('opens offline, navigates, and preserves appearance after restart', async (
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     assert.equal(await page.locator('.app').getAttribute('data-theme'), 'dark');
     await page.reload();
-    await page.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await page.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     assert.equal(await page.locator('.app').getAttribute('data-theme'), 'dark');
     await page.getByRole('button', { name: 'Navigation menu' }).click();
     await page.getByRole('navigation').getByRole('button', { name: /Songs/ }).click();
@@ -1666,7 +1681,7 @@ test('opens offline, navigates, and preserves appearance after restart', async (
     await app.close();
     app = await electron.launch(options(userData));
     const reopened = await app.firstWindow();
-    await reopened.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await reopened.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     assert.equal(await reopened.locator('.app').getAttribute('data-theme'), 'dark');
     await reopened.getByRole('switch', { name: 'Dark mode' }).click();
     assert.equal(await reopened.locator('.app').getAttribute('data-theme'), 'light');
@@ -1789,7 +1804,7 @@ test('migrates a local Bible pair and presents selected verses safely', async ()
     await fs.writeFile(invalid, 'not a database');
     await fs.writeFile(path.join(userData, 'bible-files.json'), JSON.stringify({ tamil, english }));
     let control = await app.firstWindow();
-    await control.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await control.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     await control.reload();
     await control.getByRole('button', { name: 'Open Bible' }).click();
     await control.getByRole('button', { name: 'Open Bible settings' }).click();
@@ -2230,7 +2245,7 @@ test('media library persists assignments and safely presents images and video ba
     await app.close();
     app = await electron.launch(options(userData));
     control = await app.firstWindow();
-    await control.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await control.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     const saved = await control.evaluate(() => window.presenter.getMediaLibrary());
     assert.equal(saved.backgroundId, 'default-intro');
     assert.equal(saved.logo.style, 'static-white');
@@ -2307,7 +2322,7 @@ test('branch key is encrypted locally and can be removed', { skip: process.platf
   try {
     app = await electron.launch(options(userData));
     const control = await app.firstWindow();
-    await control.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await control.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     assert.equal(await control.evaluate(() => window.presenter.branchKeyConfigured()), false);
     if (!await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable())) {
       t.diagnostic('Windows secure storage unavailable; verified that saving is rejected.');
@@ -2361,7 +2376,7 @@ test('media gallery enforces its 50 local file limit and validates IDs', async (
     await fs.rename(managedFile, `${managedFile}.deleting`);
     app = await electron.launch(options(userData));
     const reopened = await app.firstWindow();
-    await reopened.getByRole('heading', { name: 'Prepare with peace.' }).waitFor();
+    await reopened.getByRole('heading', { name: 'Serve the LORD with gladness.' }).waitFor();
     await fs.access(managedFile);
     await assert.rejects(fs.access(`${managedFile}.deleting`), { code: 'ENOENT' });
   } finally {

@@ -56,10 +56,11 @@ mapping is not implemented.
 
 ### Local remote, OBS and mirror
 
-Set a code under **Settings > Remote**, then use the Home Remote switch or
-Settings to start the service. The Home card asks for a network address on
-first use and remembers the selection on this PC; select a new address if it
-becomes unavailable. Stopping Remote also disconnects OBS and Mirror.
+Set a code under **Settings > Remote**, then use the switch on the Home
+**Presenter Remote** card or Settings to start the service. The card asks for a
+network address on first use and remembers the selection on this PC; click
+**Off** or **On** beside the switch to change the address, copy the link or see
+the QR code. Stopping Remote also disconnects OBS and Mirror.
 Scan the displayed QR with the phone camera or open the `/remote` URL
 manually. The QR contains only the address; enter the code on the phone and
 approve the request as Control or View on the laptop. A loopback address works
@@ -119,8 +120,8 @@ chat with the approved phones. Phones have a **Chat** button at the bottom right
 
 ### Stage view
 
-A black screen for the singers and speaker. Turn it on under **Stage view** on
-the Home page and choose where it shows:
+A black screen for the singers and speaker. Open **Stage View** from
+the Home page or the menu, turn it on and choose where it shows:
 
 | Choice | Where it shows |
 | --- | --- |

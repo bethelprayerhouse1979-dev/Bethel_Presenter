@@ -19,7 +19,7 @@ function loadModules(t, names) {
   Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
   try {
     t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
-    return { userData, ...Object.assign({}, ...names.map((name) => require(path.join(build, 'electron', `${name}.cjs`)))) };
+    return { userData, electron, ...Object.assign({}, ...names.map((name) => require(path.join(build, 'electron', `${name}.cjs`)))) };
   } finally { Module._load = load; }
 }
 

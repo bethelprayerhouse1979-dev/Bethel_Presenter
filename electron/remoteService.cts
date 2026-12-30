@@ -146,7 +146,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   const address = boundAddress;
   const activeServer = server;
   if (!address || request.headers.host !== `${address}:${port}`) { json(response, 403, { error: 'Invalid address.' }); return; }
-  const url = new URL(request.url ?? '/', `http://${address}:${port}`);
+  const target = `http://${address}:${port}${request.url ?? '/'}`;
+  if (!request.url?.startsWith('/') || !URL.canParse(target)) { json(response, 400, { error: 'Invalid request.' }); return; }
+  const url = new URL(target);
   const pathname = url.pathname;
   if (request.method === 'GET' && (pathname === '/mirror' || pathname === '/mirror/' ||
       pathname === '/mirror-monitor' || pathname === '/mirror/mirror.js' || pathname === '/mirror/mirror.css' ||
@@ -208,7 +210,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     response.end(contents); return;
   }
   if (request.method === 'GET' && pathname.startsWith('/obs/art/')) {
-    const contents = await readObsArtwork(pathname.slice('/obs/art/'.length));
+    let contents: Buffer;
+    try { contents = await readObsArtwork(pathname.slice('/obs/art/'.length)); }
+    catch { json(response, 404, { error: 'The OBS artwork is unavailable.' }); return; }
     response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(contents); return;
   }
   if (request.method === 'GET' && pathname === '/obs/api') {

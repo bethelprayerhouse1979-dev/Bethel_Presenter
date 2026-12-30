@@ -12,7 +12,7 @@ export function ObsQuick() {
   const dragged = useRef(false);
   const shown = state?.connection === 'connected' || state?.connection === 'reconnecting';
 
-  useEffect(() => { if (open) panel.current?.focus({ preventScroll: true }); }, [open]);
+  useEffect(() => { if (open) { dragged.current = false; panel.current?.focus({ preventScroll: true }); } }, [open]);
   useEffect(() => { if (!shown) setOpen(false); }, [shown]);
   useEffect(() => {
     if (!open) return;
