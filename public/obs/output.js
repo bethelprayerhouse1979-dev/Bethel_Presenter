@@ -5,6 +5,7 @@
   const get = (id) => document.getElementById(id);
   let busy = false;
   let image = '';
+  let artworkFailed = false;
   let lastWarning = '';
   let logoLoaded = false, logoError = false;
   const client = Math.random().toString(36).slice(2).padEnd(12, '0');
@@ -25,11 +26,13 @@
   }
   get('artwork').onerror = () => {
     image = '';
+    artworkFailed = true;
     get('output').hidden = true;
     document.title = 'OBS output · artwork unavailable';
     report('error');
     console.error('OBS artwork could not be loaded.');
   };
+  get('artwork').onload = () => { artworkFailed = false; };
   get('logo').onload = () => { logoLoaded = true; logoError = false; };
   get('logo').onerror = () => {
     logoLoaded = false; logoError = true;
@@ -92,14 +95,21 @@
         document.title = status === 'ok' ? 'Bethel Presenter OBS output · announcement' : 'OBS output · announcement could not be displayed';
         return;
       }
-      get('output').hidden = !result.visible;
-      if (!result.visible) { warning(''); report('inactive'); document.title = 'Bethel Presenter OBS output · no active text'; return; }
+      if (!result.visible) { get('output').hidden = true; warning(''); report('inactive'); document.title = 'Bethel Presenter OBS output · no active text'; return; }
       const artwork = config.graphic === 'none' ? '' : `/obs/art/${encodeURIComponent(config.graphic)}?revision=${result.revision}`;
       if (artwork !== image) {
         image = artwork;
         if (artwork) get('artwork').src = artwork;
-        else get('artwork').removeAttribute('src');
+        else { artworkFailed = false; get('artwork').removeAttribute('src'); }
       }
+      if (artworkFailed) {
+        // Stay hidden while the artwork is tried again, instead of flashing the text on the broadcast.
+        get('output').hidden = true;
+        document.title = 'OBS output · artwork unavailable';
+        report('error');
+        return;
+      }
+      get('output').hidden = false;
       get('artwork').hidden = !artwork;
       get('artwork').style.opacity = config.opacity / 100;
       get('logo').hidden = !config.logo;

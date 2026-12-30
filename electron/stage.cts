@@ -173,7 +173,11 @@ export async function startStage(value: unknown, projectorDisplayId: number | nu
     update({ enabled: true, output: options.output, displayId: display?.id ?? null, next: options.next, notice: null,
       ...(state.enabled ? {} : { message: '', timer: newTimer(options.mode, options.minutes) }) });
     // Shown without focus, so typing on the PC is not interrupted.
-    if (!reuse) opened?.showInactive();
+    if (opened && !reuse) {
+      // The page asked for its content before this window was accepted, and an unchanged view is not sent again.
+      opened.webContents.send('stage:view-changed', stageSnapshot());
+      opened.showInactive();
+    }
     return state;
   } finally { changing = false; }
 }

@@ -129,7 +129,8 @@ async function presentRemote(command: RemoteCommand, authorized: () => Promise<b
     const mediaSettings = getMediaLibrary();
     const backgroundColor: BackgroundColor = mediaSettings.backgroundId === 'solid-cream' ? 'cream' :
       mediaSettings.backgroundId === 'solid-wine' ? 'wine' : 'black';
-    const background = mediaSettings.backgroundId && backgroundColor === 'black' ? await ensureMediaAvailable(mediaSettings.backgroundId) : null;
+    const background = mediaSettings.backgroundId && backgroundColor === 'black' ? await ensureMediaAvailable(mediaSettings.backgroundId)
+      .catch(() => { throw new RemoteActionError('The slide background file is unavailable. Choose another background on the laptop.'); }) : null;
     let update: Partial<Omit<ProjectionState, 'version'>>;
     let navigation: RemoteNavigation;
     if (command.kind === 'bible') {
@@ -273,7 +274,11 @@ async function captureMirrorFrame(): Promise<Buffer | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const bytes = await Promise.race([capture, new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('Projector capture timed out.')), 3000);
+      timer = setTimeout(() => {
+        // A capture that never finishes must not block every later frame.
+        if (mirrorCapture === capture) mirrorCapture = null;
+        reject(new Error('Projector capture timed out.'));
+      }, 3000);
     })]);
     if (output !== window || projection.displayId === null || projection.status !== 'live' || projection.version !== version || mirrorCache?.version !== version) {
       throw new Error('Projector output changed during capture.');
@@ -723,7 +728,7 @@ void app.whenReady().then(async () => {
     requireController(event);
     if (!controller) throw new Error('Presenter controls are unavailable.');
     const window = controller;
-    return changeBible(() => importBible(window, language));
+    return importBible(window, language, changeBible);
   });
   ipcMain.handle('bible:remove', (event, id: unknown) => {
     requireController(event);

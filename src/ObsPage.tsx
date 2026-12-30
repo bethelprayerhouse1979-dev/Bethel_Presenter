@@ -109,6 +109,8 @@ function Fader({ input, onError }: { input: ObsAudioInput; onError: (message: st
   const [dragging, setDragging] = useState<number | null>(null);
   const next = useRef<number | null>(null);
   const sending = useRef(false);
+  const settle = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(settle.current), []);
   const maximum = Math.max(0, Math.ceil(input.volumeDb));
   const value = dragging ?? Math.max(faderMinimum, Math.min(maximum, input.volumeDb));
   const shown = dragging ?? input.volumeDb;
@@ -116,14 +118,17 @@ function Fader({ input, onError }: { input: ObsAudioInput; onError: (message: st
     next.current = db;
     if (sending.current) return;
     sending.current = true;
+    window.clearTimeout(settle.current);
     try {
       while (next.current !== null) {
         const wanted: number = next.current;
         next.current = null;
         await window.presenter.obsAction({ kind: 'volume', input: input.name, db: wanted <= faderMinimum ? silentDb : wanted });
       }
-    } catch (reason) { next.current = null; onError(obsMessage(reason)); }
-    finally { sending.current = false; setDragging(null); }
+      // OBS reports the new level a moment later; until then the old one would pull the fader back.
+      settle.current = window.setTimeout(() => setDragging(null), 300);
+    } catch (reason) { next.current = null; setDragging(null); onError(obsMessage(reason)); }
+    finally { sending.current = false; }
   }
   return <div className="obs-fader">
     <span className="obs-fader-name">{input.name}</span>

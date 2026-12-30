@@ -26,6 +26,9 @@ export function StagePanel({ open, setOpen }: { open: boolean; setOpen: (open: b
   const enabled = Boolean(state?.enabled);
   const seconds = state?.timer.seconds;
   useEffect(() => { if (!enabled) { setDraft(''); setOpen(false); } }, [enabled]);
+  // After the controls reload, the message still on stage must stay editable and clearable here.
+  const loaded = state !== null;
+  useEffect(() => { if (state) setDraft(state.message); }, [loaded]);
   useEffect(() => { if (seconds) setMinutes(String(seconds / 60)); }, [seconds]);
   useEffect(() => { if (open && enabled) input.current?.focus({ preventScroll: true }); }, [open, enabled]);
   if (!state || !enabled) return null;

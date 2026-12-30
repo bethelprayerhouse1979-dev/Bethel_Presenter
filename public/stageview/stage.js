@@ -128,6 +128,6 @@
     document.body.classList.add('is-screen');
     status('', false);
     screenApi.onStageViewChanged((snapshot) => { received = true; apply(snapshot); });
-    screenApi.getStageView().then((snapshot) => { if (!received) apply(snapshot); }).catch(() => status('Stage view could not be loaded.', false));
+    screenApi.getStageView().then((snapshot) => { if (!received) apply(snapshot); }).catch(() => { if (!received) status('Stage view could not be loaded.', false); });
   } else void follow();
 })();
