@@ -122,6 +122,7 @@ export interface RemoteStatus {
   addresses: string[];
   pending: RemotePending[];
   devices: RemoteDevice[];
+  mirrorEnabled: boolean;
   error: string | null;
 }
 export type RemoteCommand =
@@ -222,6 +223,7 @@ export interface PresenterAPI {
   getRemoteStatus(): Promise<RemoteStatus>;
   startRemote(address: string): Promise<RemoteStatus>;
   stopRemote(): Promise<RemoteStatus>;
+  setMirrorEnabled(enabled: boolean): Promise<RemoteStatus>;
   approveRemoteRequest(id: string, role: RemoteRole): Promise<RemoteStatus>;
   denyRemoteRequest(id: string): Promise<RemoteStatus>;
   revokeRemoteDevice(id: string): Promise<RemoteStatus>;

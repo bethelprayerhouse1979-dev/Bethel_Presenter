@@ -11,6 +11,7 @@ import { getSongs } from './songs.cjs';
 import { approveRemoteDevice, remoteDeviceForToken, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
 import { localAddresses } from './localNetwork.cjs';
 import { linkRemoteOnThisBrowser } from './chatService.cjs';
+import { mirrorEnabled } from './mirrorSetting.cjs';
 import { getObsSettings, readObsArtwork } from './obs.cjs';
 import { resolveAnnouncementAsset } from './announcements.cjs';
 import { getMediaLibrary, mediaFile } from './media.cjs';
@@ -71,6 +72,7 @@ export async function remoteStatus(): Promise<RemoteStatus> {
     addresses: remoteAddresses(),
     pending: [...pending.values()].map(({ id, name }) => ({ id, name })),
     devices: await remoteDevices(),
+    mirrorEnabled: mirrorEnabled(),
     error: serviceError,
   };
 }
@@ -201,11 +203,14 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     for (const [id, info] of mirrorClients) if (now - info.lastSeen > 120_000) mirrorClients.delete(id);
     if (client && !mirrorClients.has(client) && mirrorClients.size >= 32) { json(response, 429, { error: 'Too many mirror sources.' }); return; }
     try {
-      const frame = await mirrorFrame();
+      const captured = mirrorEnabled() ? await mirrorFrame() : null;
+      // Checked again because Mirror can be turned off while a capture is running.
+      const frame = mirrorEnabled() ? captured : null;
       if (client) mirrorClients.set(client, { lastSeen: Date.now(), ok: true });
       if (frame === null) {
         const state = getProjection();
-        response.writeHead(204, state.status !== 'stopped' && state.displayId === null ? { 'X-Presenter-Mirror': 'no-projector' } : {});
+        response.writeHead(204, !mirrorEnabled() ? { 'X-Presenter-Mirror': 'disabled' }
+          : state.status !== 'stopped' && state.displayId === null ? { 'X-Presenter-Mirror': 'no-projector' } : {});
         response.end(); return;
       }
       response.writeHead(200, { 'Content-Type': 'image/png' }); response.end(frame); return;

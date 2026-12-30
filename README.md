@@ -369,6 +369,11 @@ output. Reports expire when sources stop responding. They are unauthenticated
 and do not prove OBS is broadcasting; watch the actual output separately
 because warnings are not overlaid on the broadcast.
 
+Projector Mirror is off by default. Turn it on with **Enable Projector Mirror**
+in **Settings > Remote**; the choice is remembered on this PC. While it is off,
+the projector is never captured, open mirror pages go blank and the monitor
+says that Mirror is off. OBS lower-third outputs are not affected.
+
 Use `/mirror` as a picture-only OBS browser source and `/mirror-monitor` in a
 separate operator-visible browser to detect capture failures or stale
 connections. Mirror captures the actual output window, including backgrounds

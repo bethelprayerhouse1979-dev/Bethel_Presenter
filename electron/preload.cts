@@ -66,6 +66,7 @@ const api: PresenterAPI = {
   getRemoteStatus: () => ipcRenderer.invoke('remote:status'),
   startRemote: (address) => ipcRenderer.invoke('remote:start', address),
   stopRemote: () => ipcRenderer.invoke('remote:stop'),
+  setMirrorEnabled: (enabled) => ipcRenderer.invoke('remote:mirror', enabled),
   approveRemoteRequest: (id, role) => ipcRenderer.invoke('remote:approve', id, role),
   denyRemoteRequest: (id) => ipcRenderer.invoke('remote:deny', id),
   revokeRemoteDevice: (id) => ipcRenderer.invoke('remote:revoke', id),

@@ -302,7 +302,14 @@ function RemoteAccessSettings() {
     {status?.running && <p>Listening at <code>{status.url}</code>{status.address === '127.0.0.1' && ' · accessible on this computer only'}</p>}
     {status?.running && status.address === '127.0.0.1' && <p className="warning">A phone cannot use the loopback address. Stop Remote and choose the laptop's network address to display a QR code.</p>}
     {status?.running && status.url && status.address !== '127.0.0.1' && <RemoteQr url={status.url} />}
-    {status?.url && <div>
+    <h3>Projector Mirror</h3>
+    <label className="confirmation"><input type="checkbox" checked={status?.mirrorEnabled ?? false} disabled={busy || !status}
+      onChange={(event) => {
+        const enabled = event.target.checked;
+        void remoteAction(() => window.presenter.setMirrorEnabled(enabled), enabled ? 'Projector Mirror turned on.' : 'Projector Mirror turned off.');
+      }} />Enable Projector Mirror</label>
+    <p className="muted">Shows the projector picture in OBS or a browser. Leave it off when not needed to reduce load on this computer.{status?.mirrorEnabled && !status.running ? ' Start Remote to use it.' : ''}</p>
+    {status?.url && status.mirrorEnabled && <div>
       <p>Projector Mirror: <code>{new URL(status.url).origin}/mirror</code></p>
       <p>Separate mirror monitor: <code>{new URL(status.url).origin}/mirror-monitor</code></p>
       <p className="muted">Picture only, up to 5 frames per second. The mirror freezes if its connection fails; keep the monitor visible outside the broadcast. High-resolution capture can increase network and GPU load.</p>

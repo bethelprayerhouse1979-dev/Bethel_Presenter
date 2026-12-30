@@ -8,6 +8,11 @@
       const response = await fetch('/mirror/frame', { cache: 'no-store' });
       if (!response.ok) throw new Error('Mirror unavailable.');
       if (response.status !== 204) await response.blob();
+      if (response.headers.get('X-Presenter-Mirror') === 'disabled') {
+        status.textContent = 'MIRROR IS OFF · Turn it on in Presenter Settings > Remote';
+        status.classList.add('failed');
+        return;
+      }
       const clientsResponse = await fetch('/mirror/clients', { cache: 'no-store' });
       if (!clientsResponse.ok) throw new Error('Mirror status unavailable.');
       const clients = await clientsResponse.json();

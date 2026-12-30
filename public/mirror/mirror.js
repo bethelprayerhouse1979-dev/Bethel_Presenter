@@ -13,8 +13,9 @@
         frame.removeAttribute('src');
         if (current) URL.revokeObjectURL(current);
         current = '';
-        document.title = response.headers.get('X-Presenter-Mirror') === 'no-projector'
-          ? 'Projector Mirror · no projector' : 'Projector Mirror · blank';
+        const reason = response.headers.get('X-Presenter-Mirror');
+        document.title = reason === 'disabled' ? 'Projector Mirror · turned off'
+          : reason === 'no-projector' ? 'Projector Mirror · no projector' : 'Projector Mirror · blank';
       } else {
         if (!response.ok) throw new Error('Mirror unavailable.');
         const next = URL.createObjectURL(await response.blob());

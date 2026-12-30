@@ -13,6 +13,7 @@ import { branchKeyConfigured, removeBranchKey, saveBranchKey } from './branchKey
 import { configureWebsiteSync, getWebsiteSyncStatus, stageWebsiteSongSync } from './songSync.cjs';
 import { remoteCodeConfigured, revokeRemoteDevice, saveRemoteCode } from './remoteAccess.cjs';
 import { approveRequest, denyRequest, getObsRenderStatus, RemoteActionError, remoteAccessChanged, remoteStatus, startRemote, stopRemote } from './remoteService.cjs';
+import { initializeMirrorSetting, saveMirrorEnabled } from './mirrorSetting.cjs';
 import { getObsSettings, importObsArtwork, readObsArtwork, saveObsSettings } from './obs.cjs';
 import { applyScheduleFile, openScheduleFile, saveScheduleFile } from './schedules.cjs';
 import { closeObsControl, connectObs, disconnectObs, findObs, forgetObs, getObsControl, obsAction, obsHealth, obsPictures, restartObsPreview, startObsControl } from './obsControl.cjs';
@@ -457,6 +458,7 @@ void app.whenReady().then(async () => {
   await initializeAnnouncementCache();
   await initializeDefaultBibles();
   await initializeMedia();
+  await initializeMirrorSetting();
   const mediaSettings = getMediaLibrary();
   projection = { ...projection, logo: mediaSettings.logo, mediaAudio: mediaSettings.audio };
   protocol.handle('presenter-announcement', async (request) => {
@@ -648,6 +650,11 @@ void app.whenReady().then(async () => {
     requireController(event); return startRemote(address, () => projection, () => recentBibleReferences, presentRemote, captureMirrorFrame, notifyRemote);
   });
   ipcMain.handle('remote:stop', (event) => { requireController(event); return stopRemote(); });
+  ipcMain.handle('remote:mirror', async (event, enabled: unknown) => {
+    requireController(event);
+    try { await saveMirrorEnabled(enabled); } finally { mirrorCache = null; notifyRemote(); }
+    return remoteStatus();
+  });
   ipcMain.handle('remote:approve', (event, id: unknown, role: unknown) => {
     requireController(event); return approveRequest(id, role);
   });

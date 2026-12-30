@@ -531,6 +531,7 @@ test('screen-free Live reaches Remote and OBS without showing a projector window
     assert.equal((await result.json()).result, 'confirmed');
     await source.waitForFunction(() => document.getElementById('primary')?.textContent === 'Screen-free lyrics');
     await source.locator('#output').waitFor({ state: 'visible' });
+    await page.evaluate(() => window.presenter.setMirrorEnabled(true));
     const mirror = await fetch(`${origin}/mirror/frame`);
     assert.equal(mirror.status, 204);
     assert.equal(mirror.headers.get('x-presenter-mirror'), 'no-projector');
@@ -958,7 +959,12 @@ test('Projector Mirror captures output, clears on blank and freezes on disconnec
     assert.equal((await fetch(`${origin}/mirror/frame`)).status, 204);
     await page.evaluate(() => window.presenter.showProjection('Fictional mirror picture'));
     await output.waitForFunction(() => document.querySelector('.projection-text')?.textContent === 'Fictional mirror picture');
+    assert.equal(status.mirrorEnabled, false, 'Mirror must be off until it is turned on');
     let response = await fetch(`${origin}/mirror/frame`);
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('x-presenter-mirror'), 'disabled');
+    assert.equal((await page.evaluate(() => window.presenter.setMirrorEnabled(true))).mirrorEnabled, true);
+    response = await fetch(`${origin}/mirror/frame`);
     assert.equal(response.status, 200);
     const frame = Buffer.from(await response.arrayBuffer());
     const same = await app.evaluate(async ({ BrowserWindow, nativeImage }, encoded) => {
@@ -994,6 +1000,13 @@ test('Projector Mirror captures output, clears on blank and freezes on disconnec
       void window.loadURL(url);
     }, `${origin}/mirror-monitor`);
     const monitor = await monitorWindow;
+    await monitor.getByText('Connected · picture available').waitFor();
+    await page.evaluate(() => window.presenter.setMirrorEnabled(false));
+    await mirror.locator('#frame').waitFor({ state: 'hidden' });
+    await mirror.waitForFunction(() => document.title.includes('turned off'));
+    await monitor.getByText(/MIRROR IS OFF/).waitFor();
+    await page.evaluate(() => window.presenter.setMirrorEnabled(true));
+    await mirror.locator('#frame').waitFor({ state: 'visible' });
     await monitor.getByText('Connected · picture available').waitFor();
     await mirror.route('**/mirror/frame?client=*', (route) => route.abort());
     await monitor.getByText('CONNECTION LOST OR CAPTURE FAILED · the mirror may be frozen').waitFor();
@@ -1039,6 +1052,41 @@ test('Projector Mirror captures output, clears on blank and freezes on disconnec
     await monitor.getByText('CONNECTION LOST OR CAPTURE FAILED · the mirror may be frozen').waitFor();
     await mirror.waitForFunction(() => document.title.includes('connection lost'));
     assert.equal(await mirror.locator('#frame').isVisible(), false);
+  } finally {
+    if (app) await app.close();
+    await fs.rm(userData, { recursive: true, force: true });
+  }
+});
+
+test('Projector Mirror switch in Settings is off by default and remembered', { timeout: 60000 }, async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'bethel-mirror-switch-'));
+  let app;
+  const open = async () => {
+    app = await electron.launch(options(userData));
+    const page = await app.firstWindow();
+    await navigate(page, 'Settings');
+    await page.getByRole('tab', { name: 'Remote', exact: true }).click();
+    return { page, box: page.getByLabel('Enable Projector Mirror') };
+  };
+  try {
+    let { page, box } = await open();
+    await page.waitForFunction(async () => (await window.presenter.getRemoteStatus()).mirrorEnabled === false);
+    assert.equal(await box.isChecked(), false);
+    await box.click();
+    await page.getByText('Projector Mirror turned on.').waitFor();
+    assert.equal(await box.isChecked(), true);
+    await assert.rejects(page.evaluate(() => window.presenter.setMirrorEnabled('yes')), /Invalid Projector Mirror setting/);
+    await app.close(); app = null;
+    ({ page, box } = await open());
+    await page.waitForFunction(() => [...document.querySelectorAll('label')].some((label) =>
+      label.textContent === 'Enable Projector Mirror' && label.querySelector('input').checked));
+    await box.click();
+    await page.getByText('Projector Mirror turned off.').waitFor();
+    assert.equal(await box.isChecked(), false);
+    await app.close(); app = null;
+    await fs.writeFile(path.join(userData, 'mirror.json'), 'not json');
+    ({ page, box } = await open());
+    assert.equal((await page.evaluate(() => window.presenter.getRemoteStatus())).mirrorEnabled, false);
   } finally {
     if (app) await app.close();
     await fs.rm(userData, { recursive: true, force: true });
