@@ -200,7 +200,7 @@ as the projector and the other lower thirds stay clear.
 Settings uses the full workspace width with Display, Bible, Songs, Sync,
 Remote and Keyboard tabs.
 
-- **Display:** screen choice, font/shadow, logo and standalone-video audio,
+- **Display:** screen choice, Home icon animation, font/shadow, logo and standalone-video audio,
   private practice text and an explicit Live action.
 - **Bible:** manage authorized local editions, verify the primary/secondary
   pair and choose verse/reference output roles. These preferences persist.

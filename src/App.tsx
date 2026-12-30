@@ -71,9 +71,14 @@ function initialSlideAppearance(): { value: SlideAppearance; error: string | nul
   }
 }
 
+function initialIconMotion(): boolean {
+  try { return localStorage.getItem('bethel-presenter-home-icons') !== 'still'; } catch { return true; }
+}
+
 export function App() {
   const [appearance, setAppearance] = useState(initialTheme);
   const [slideAppearance, setSlideAppearance] = useState(initialSlideAppearance);
+  const [iconMotion, setIconMotion] = useState(initialIconMotion);
   const [page, setPage] = useState<Page>('home');
   const [menuOpen, setMenuOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
@@ -236,6 +241,12 @@ export function App() {
     }
   }
 
+  function changeIconMotion(moving: boolean) {
+    setIconMotion(moving);
+    try { localStorage.setItem('bethel-presenter-home-icons', moving ? 'moving' : 'still'); }
+    catch { setActionError('Home icon animation changed, but could not be saved on this device.'); }
+  }
+
   function changeSlideAppearance(value: SlideAppearance) {
     try {
       localStorage.setItem('bethel-presenter-slide-appearance', JSON.stringify(value));
@@ -301,7 +312,7 @@ export function App() {
   const selected = displays?.find((display) => display.id === selectedDisplay);
 
   return (
-    <div className="app" data-theme={appearance.theme}>
+    <div className="app" data-theme={appearance.theme} data-icons={iconMotion ? 'moving' : 'still'}>
       <QuickHeader theme={appearance.theme} changeTheme={changeTheme} menuOpen={menuOpen} goHome={() => navigate('home')}
         toggleMenu={() => { setMenuOpen(!menuOpen); setOutputOpen(false); }} projection={projection} busy={busy} perform={perform}
         startOutput={() => { setOutputOpen(false); setMenuOpen(false); setStartOpen(true); }} startDisabled={busy || !projection || loadingDisplays}
@@ -432,7 +443,7 @@ export function App() {
         {page === 'obs' && <ObsPage openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
         {page === 'users' && <UserManagement chat={chat} remote={remote} remoteRefresh={refreshRemote}
           openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} />}
-        {page === 'settings' && <Settings initialTab={settingsTab} displays={displays} selectedDisplay={selectedDisplay}
+        {page === 'settings' && <Settings initialTab={settingsTab} iconMotion={iconMotion} changeIconMotion={changeIconMotion} displays={displays} selectedDisplay={selectedDisplay}
           setSelectedDisplay={setSelectedDisplay} displayError={displayError} loadingDisplays={loadingDisplays} refreshDisplays={refreshDisplays}
           active={Boolean(active)} busy={busy} projection={projection} perform={perform}
           verseRole={verseRole} setVerseRole={setVerseRole} referenceRole={referenceRole} setReferenceRole={setReferenceRole}

@@ -15,7 +15,7 @@ const languages: BibleLanguage[] = ['tamil', 'english', 'malayalam', 'hindi', 't
 export const bibleLibraryChanged = 'presenter-bible-library-changed';
 
 export function Settings(props: {
-  initialTab: SettingsTab; displays: DisplayInfo[] | null; selectedDisplay: number | null;
+  initialTab: SettingsTab; iconMotion: boolean; changeIconMotion: (moving: boolean) => void; displays: DisplayInfo[] | null; selectedDisplay: number | null;
   setSelectedDisplay: (id: number) => void; displayError: string | null; loadingDisplays: boolean;
   refreshDisplays: () => Promise<void>; active: boolean; busy: boolean; projection: ProjectionState | null;
   perform: (action: () => Promise<ProjectionState>) => Promise<boolean>;
@@ -95,6 +95,10 @@ export function Settings(props: {
           </fieldset>
           <p className="muted">Start output offers screen-free or projector mode. After Stop, the last Live content may return. Primary-screen output may cover your controls.</p>
         </section>
+        <section className="settings-section"><h3>Home page</h3>
+          <label className="confirmation"><input type="checkbox" checked={props.iconMotion} onChange={(event) => props.changeIconMotion(event.target.checked)} />
+            <span>Animate the Home icons</span></label>
+          <p className="muted">This affects only this window, never the projector or OBS. Icons also stay still when Windows animation effects are off.</p></section>
         <section className="settings-section"><h3>Text appearance</h3><div className="settings-fields">
           <label className="select-label">Output font<select value={props.appearance.font} onChange={(event) => {
             const font = event.target.value;

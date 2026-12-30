@@ -16,18 +16,24 @@ import stageArt from './assets/home/stage.webp';
 import vineArt from './assets/home/vine.webp';
 import './home.css';
 
+// Each icon is drawn in parts so home.css can move them.
 const icons = {
-  bible: <path d="M12 6.5C9.6 4.9 6.6 4.6 2.5 5v13.5c4.1-.4 7.1 0 9.5 1.5m0-13.5c2.4-1.6 5.4-1.9 9.5-1.5v13.5c-4.1-.4-7.1 0-9.5 1.5m0-13.5V20" />,
-  songs: <><path d="M9 17.5V6l11-2.5v11.4M9 9.4l11-2.5" /><ellipse cx="6.3" cy="17.8" rx="2.8" ry="2.3" /><ellipse cx="17.3" cy="15.2" rx="2.8" ry="2.3" /></>,
-  announcements: <path d="M3 10v4.5h3.2L14.5 19V5.500L6.2 10H3Zm3.7 4.700L8.2 20h2.600l-1.2-3.600M17.5 9.500a4 4 0 0 1 0 5.500M20 6.500l1.5-1M21 12.200h1.500M20 18l1.5 1" />,
-  media: <><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" /><path d="m10 9 5 3-5 3V9Z" /></>,
-  stage: <><rect x="2.5" y="3.5" width="19" height="13.5" rx="2" /><path d="M12 17v4m-4 0h8" /></>,
-  remote: <><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M10.5 18.800h3" /></>,
-  obs: <><circle cx="12" cy="12" r="2" /><path d="M8.2 15.800a5.4 5.4 0 0 1 0-7.600m7.6 0a5.4 5.4 0 0 1 0 7.600M5 19A9.9 9.9 0 0 1 5 5m14 0a9.9 9.9 0 0 1 0 14" /></>,
-  overlays: <path d="m12 2.5 9.5 5-9.5 5-9.5-5 9.5-5ZM2.5 12l9.5 5 9.5-5M2.5 16.500l9.5 5 9.5-5" />,
-  chat: <path d="M4.5 3.500h15a2 2 0 0 1 2 2v9.500a2 2 0 0 1-2 2H11L6 21v-4H4.500a2 2 0 0 1-2-2V5.500a2 2 0 0 1 2-2ZM8 10.300h.01m4 0h.01m4 0h.01" />,
-  users: <><circle cx="9" cy="8" r="3.7" /><path d="M2 20c0-4 2.8-6.3 7-6.300s7 2.3 7 6.300H2ZM15.5 4.600a3.7 3.7 0 0 1 0 6.800M18.3 14.600c2.3.8 3.7 2.7 3.7 5.4" /></>,
-  settings: <><circle cx="12" cy="12" r="3.2" /><path d="M10.2 2.500h3.600l.6 2.7 1.7.9 2.6-.9 1.8 3.1-2 1.900v1.900l2 1.9-1.8 3.1-2.6-.9-1.7.9-.6 2.700h-3.600l-.6-2.7-1.7-.9-2.6.9-1.8-3.1 2-1.900v-1.900l-2-1.9 1.8-3.1 2.6.9 1.7-.9.6-2.700Z" transform="translate(0 .85)" /></>,
+  bible: <><path pathLength={1} d="M12 6.5C9.6 4.9 6.6 4.6 2.5 5v13.5c4.1-.4 7.1 0 9.5 1.5m0-13.5c2.4-1.6 5.4-1.9 9.5-1.5v13.5c-4.1-.4-7.1 0-9.5 1.5m0-13.5V20" />
+    <g className="icon-page"><path pathLength={1} d="M12 6.5c2.4-1.6 5.4-1.9 9.5-1.5v13.5c-4.1-.4-7.1 0-9.5 1.5" /></g></>,
+  songs: <g className="icon-notes"><path pathLength={1} d="M9 17.5V6l11-2.5v11.4M9 9.4l11-2.5" /><ellipse pathLength={1} cx="6.3" cy="17.8" rx="2.8" ry="2.3" /><ellipse pathLength={1} cx="17.3" cy="15.2" rx="2.8" ry="2.3" /></g>,
+  announcements: <><g className="icon-horn"><path pathLength={1} d="M3 10v4.5h3.2L14.5 19V5.5L6.2 10H3Zm3.7 4.7L8.2 20h2.6l-1.2-3.6" /></g>
+    <g className="icon-wave"><path pathLength={1} d="M17.5 9.5a4 4 0 0 1 0 5.5" /></g><g className="icon-wave icon-wave-2"><path pathLength={1} d="M20 6.5l1.5-1M21 12.2h1.5M20 18l1.5 1" /></g></>,
+  media: <><rect pathLength={1} x="2.5" y="4.5" width="19" height="15" rx="2.5" /><g className="icon-play"><path pathLength={1} d="m10 9 5 3-5 3V9Z" /></g></>,
+  stage: <><rect pathLength={1} x="2.5" y="3.5" width="19" height="13.5" rx="2" /><path pathLength={1} d="M12 17v4m-4 0h8" /><g className="icon-line"><path pathLength={1} d="M6.5 8.3h11" /></g><g className="icon-line icon-line-2"><path pathLength={1} d="M8.5 12.2h7" /></g></>,
+  remote: <g className="icon-phone"><rect pathLength={1} x="6" y="2" width="12" height="20" rx="2.5" /><path pathLength={1} d="M10.5 18.8h3" /></g>,
+  obs: <><g className="icon-core"><circle pathLength={1} cx="12" cy="12" r="2" /></g><g className="icon-wave"><path pathLength={1} d="M8.2 15.8a5.4 5.4 0 0 1 0-7.6m7.6 0a5.4 5.4 0 0 1 0 7.6" /></g>
+    <g className="icon-wave icon-wave-2"><path pathLength={1} d="M5 19A9.9 9.9 0 0 1 5 5m14 0a9.9 9.9 0 0 1 0 14" /></g></>,
+  overlays: <><g className="icon-layer-top"><path pathLength={1} d="m12 2.5 9.5 5-9.5 5-9.5-5 9.5-5Z" /></g><path pathLength={1} d="m2.5 12 9.5 5 9.5-5" /><g className="icon-layer-bottom"><path pathLength={1} d="m2.5 16.5 9.5 5 9.5-5" /></g></>,
+  chat: <><path pathLength={1} d="M4.5 3.5h15a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2H11L6 21v-4H4.5a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z" />
+    <g className="icon-dot"><path pathLength={1} d="M8 10.3h.01" /></g><g className="icon-dot icon-dot-2"><path pathLength={1} d="M12 10.3h.01" /></g><g className="icon-dot icon-dot-3"><path pathLength={1} d="M16 10.3h.01" /></g></>,
+  users: <><g className="icon-person"><circle pathLength={1} cx="9" cy="8" r="3.7" /><path pathLength={1} d="M2 20c0-4 2.8-6.3 7-6.3s7 2.3 7 6.3H2Z" /></g>
+    <g className="icon-friend"><path pathLength={1} d="M15.5 4.6a3.7 3.7 0 0 1 0 6.8M18.3 14.6c2.3.8 3.7 2.7 3.7 5.4" /></g></>,
+  settings: <g className="icon-gear"><circle pathLength={1} cx="12" cy="12" r="3.2" /><path pathLength={1} d="M10.2 2.5h3.6l.6 2.7 1.7.9 2.6-.9 1.8 3.1-2 1.9v1.9l2 1.9-1.8 3.1-2.6-.9-1.7.9-.6 2.7h-3.6l-.6-2.7-1.7-.9-2.6.9-1.8-3.1 2-1.9v-1.9l-2-1.9 1.8-3.1 2.6.9 1.7-.9.6-2.7Z" transform="translate(0 .85)" /></g>,
 };
 
 function ChatArt() {

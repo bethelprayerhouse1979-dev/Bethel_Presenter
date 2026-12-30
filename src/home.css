@@ -117,6 +117,64 @@
 .app[data-theme='dark'] .home-inline-warning { color: #ffb6ad; }
 .app[data-theme='dark'] .home-inline-note { color: #b6e8bd; }
 
+/* Icons draw themselves when Home opens, then each moves briefly in turn. --beat is one full cycle, mostly rest.
+   Settings > Display can turn this off, and so does the Windows reduced-motion setting. */
+.home-icon { overflow: visible; }
+.home-icon g { transform-box: view-box; transform-origin: 12px 12px; }
+.icon-page, .icon-line { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-arrow svg { transition: transform .2s ease; }
+  .home-card:has(.home-card-hit:is(:hover, :focus-visible)) .home-arrow svg { transform: translateX(3px); }
+  .app[data-icons='moving'] .home-card {
+    --beat: 4.4s;
+    .home-icon :is(path, rect, circle, ellipse) { animation: icon-draw .9s ease-out backwards; }
+    .icon-page { transform-origin: 12px 12px; animation: icon-page var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-notes { transform-origin: 12px 20px; animation: icon-sway var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-horn { transform-origin: 4px 13px; animation: icon-shout var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-wave { animation: icon-wave var(--beat) ease-out var(--wait) infinite; }
+    .icon-core { animation: icon-pulse var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-play { animation: icon-play var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-line { animation: icon-type var(--beat) ease-out var(--wait) infinite; }
+    .icon-phone { animation: icon-buzz var(--beat) linear var(--wait) infinite; }
+    .icon-layer-top { animation: icon-lift var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-layer-bottom { animation: icon-drop var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-dot { animation: icon-bounce var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-person { animation: icon-nod var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-friend { animation: icon-join var(--beat) ease-out var(--wait) infinite; }
+    .icon-gear { animation: icon-turn var(--beat) ease-in-out var(--wait) infinite; }
+    .icon-wave-2, .icon-dot-2 { animation-delay: calc(var(--wait) + .16s); }
+    .icon-dot-3, .icon-line-2 { animation-delay: calc(var(--wait) + .32s); }
+    &:has(.home-card-hit:is(:hover, :focus-visible)) .home-icon { animation: icon-pop .45s ease-out; }
+  }
+}
+.home-card-bible { --wait: 1.2s; }
+.home-card-stage { --wait: 1.6s; }
+.home-card-obs { --wait: 2s; }
+.home-card-songs { --wait: 2.4s; }
+.home-card-users { --wait: 2.8s; }
+.home-card-announcements { --wait: 3.2s; }
+.home-card-settings { --wait: 3.6s; }
+.home-card-media { --wait: 4s; }
+.home-card-remote { --wait: 4.4s; }
+.home-card-chat { --wait: 4.8s; }
+.home-card-overlays { --wait: 5.2s; }
+@keyframes icon-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; } 25% { opacity: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes icon-pop { 45% { transform: scale(1.16); } }
+@keyframes icon-page { 0% { opacity: 1; transform: none; } 30% { opacity: 1; transform: scaleX(-1); } 38%, 100% { opacity: 0; transform: scaleX(-1); } }
+@keyframes icon-sway { 9% { transform: translateY(-1.5px) rotate(-9deg); } 22% { transform: translateY(-1.5px) rotate(9deg); } 33% { transform: rotate(-5deg); } 42%, 100% { transform: none; } }
+@keyframes icon-shout { 7%, 23% { transform: rotate(-8deg); } 15%, 31% { transform: rotate(3deg); } 40%, 100% { transform: none; } }
+@keyframes icon-wave { 5% { opacity: .15; transform: scale(.86); } 22% { opacity: 1; transform: scale(1.06); } 34%, 100% { opacity: 1; transform: none; } }
+@keyframes icon-pulse { 10% { transform: scale(1.35); } 24%, 100% { transform: none; } }
+@keyframes icon-play { 14% { transform: translateX(1.2px) scale(1.3); } 32%, 100% { transform: none; } }
+@keyframes icon-type { 0% { opacity: 1; stroke-dasharray: 1; stroke-dashoffset: 1; } 16%, 88% { opacity: 1; stroke-dasharray: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes icon-buzz { 4%, 12%, 20% { transform: rotate(-9deg); } 8%, 16% { transform: rotate(9deg); } 25%, 100% { transform: none; } }
+@keyframes icon-lift { 18% { transform: translateY(-2.5px); } 38%, 100% { transform: none; } }
+@keyframes icon-drop { 18% { transform: translateY(2.5px); } 38%, 100% { transform: none; } }
+@keyframes icon-bounce { 9% { transform: translateY(-3px); } 20%, 100% { transform: none; } }
+@keyframes icon-nod { 9% { transform: translateY(-1.5px); } 20%, 100% { transform: none; } }
+@keyframes icon-join { 5% { opacity: 0; transform: translateX(-4px); } 24%, 100% { opacity: 1; transform: none; } }
+@keyframes icon-turn { 45%, 100% { transform: rotate(360deg); } }
+
 /* Short windows: slightly smaller words keep every card on one screen. */
 @container (max-height: 600px) { .home-canvas { --small: 12px; } }
 /* Small windows: the verse becomes a banner and the cards flow and scroll. */
