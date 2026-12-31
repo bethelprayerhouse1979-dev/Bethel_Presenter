@@ -137,3 +137,15 @@ test('the Bible reference on an OBS output can be made larger', { timeout: 60_00
   await near(1.1);
   assert.equal('referenceSize' in (await saved()).outputs.C1, false);
 });
+
+test('the Stage View page shows a QR code for its link', { timeout: 60_000 }, async (t) => {
+  const { page } = await launch(t);
+  await page.evaluate(async () => {
+    await window.presenter.saveRemoteCode('fictional-code');
+    await window.presenter.startRemote('127.0.0.1');
+    await window.presenter.startStage({ output: 'link', next: 'stanza', mode: 'down', minutes: 5 });
+  });
+  await page.getByRole('button', { name: 'Open Stage View' }).click();
+  await page.getByRole('button', { name: 'Show QR' }).click();
+  await page.getByRole('img', { name: 'QR code for the stage address' }).waitFor();
+});

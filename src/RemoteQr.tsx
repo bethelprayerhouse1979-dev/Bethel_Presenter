@@ -1,6 +1,7 @@
 import { remoteQrMatrix } from '../shared/remoteQr';
+import type { QrKind } from '../shared/remoteQr';
 
-export function RemoteQr({ url, compact = false, kind = 'remote' }: { url: string; compact?: boolean; kind?: 'remote' | 'chat' }) {
+export function RemoteQr({ url, compact = false, kind = 'remote' }: { url: string; compact?: boolean; kind?: QrKind }) {
   let matrix: boolean[][];
   try { matrix = remoteQrMatrix(url, kind); }
   catch (reason) {

@@ -84,7 +84,7 @@ export function StagePage({ displays, projectorDisplayId, openControls }: {
       {enabled && (url ? <><p className="stage-page-url">{url}</p><div className="home-remote-tools">
         <button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setError('Could not copy the link. Type it on the device instead.'))}>{copied ? 'Copied' : 'Copy stage link'}</button>
         <button type="button" aria-expanded={showQr} onClick={() => setShowQr(!showQr)}>{showQr ? 'Hide QR' : 'Show QR'}</button></div>
-        {showQr && <RemoteQr url={url} compact />}
+        {showQr && <RemoteQr url={url} compact kind="stage" />}
         <p className="stage-page-note">A new device asks for the remote code, then your approval in Remote settings.</p></>
         : <p className="stage-page-note">{output === 'link' ? 'Turn on Presenter Remote on the Home page. The link needs it.' : 'Turn on Presenter Remote on the Home page to use the link as well.'}</p>)}
       {state?.notice && <p className="home-inline-warning" role="status">{state.notice}</p>}

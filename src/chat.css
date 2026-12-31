@@ -9,3 +9,11 @@
 .chat-list>p{margin:0;padding:0 12px 12px;font-size:13px;line-height:1.45}
 .chat-list-manage{width:100%;padding:10px 12px;border:0;border-top:1px solid var(--border);color:inherit;background:transparent;text-align:left;font-size:13px;cursor:pointer}
 .chat-list-manage:hover{background:var(--soft)}
+.floating-chat{right:16px;bottom:14px}
+.chat-dock{align-items:center;overflow:visible}
+.chat-list{bottom:56px}
+.chat-dock .chat-icon{position:relative;flex:none;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;color:#fff;background:#6e1212;box-shadow:0 3px 12px #0006}
+.chat-dock .chat-icon:hover{background:#8d1a1a}
+.chat-dock .chat-icon:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chat-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-dock .chat-icon b{position:absolute;top:-7px;right:-5px;min-width:22px;height:22px;padding:0 5px;border:2px solid var(--page);color:#fff;background:#d71920;font-size:12px}

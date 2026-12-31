@@ -117,6 +117,22 @@ test('separate Chat and Remote approvals, private groups and remembered access',
     await second.getByRole('button', { name: 'Send', exact: true }).click();
     await first.locator('#messages').getByText('Bob replies').waitFor();
 
+    const unread = async () => Number(/(\d+) unread/.exec(await page.locator('.chat-icon').getAttribute('aria-label'))?.[1] ?? 0);
+    const before = await unread();
+    await second.locator('#back').click();
+    await second.locator('.group').filter({ hasText: 'Pastor' }).click();
+    await second.locator('#text').fill('Unread message');
+    await second.getByRole('button', { name: 'Send', exact: true }).click();
+    await until(async () => await unread() === before + 1, 'Unread count did not rise');
+    assert.equal(await page.locator('.chat-icon b').textContent(), String(before + 1));
+    if (process.env.CHAT_SHOT) await page.screenshot({ path: process.env.CHAT_SHOT, scale: 'css' });
+    await page.locator('.chat-icon').click();
+    await page.locator('.chat-list-item').filter({ hasText: 'Pastor' }).click();
+    await until(async () => await unread() <= before, 'Opening the group did not clear its unread count');
+    await page.getByRole('button', { name: 'Minimize Pastor' }).click();
+    await second.locator('#back').click();
+    await second.locator('.group').filter({ hasText: 'Audio' }).click();
+
     const remote = await openPhone(app, 'http://127.0.0.1:47836/remote', 'persist:chat-phone-one');
     await request(remote, 'Alice Remote', 'fictional-remote-code', '#remote-code');
     const remoteRequest = await until(async () => (await page.evaluate(() => window.presenter.getRemoteStatus())).pending[0], 'Remote request missing');

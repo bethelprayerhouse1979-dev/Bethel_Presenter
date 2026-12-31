@@ -74,14 +74,19 @@ export function UserManagement({ chat, remote, remoteRefresh, openRemote }: {
   }
   async function toggle() {
     if (!status) return;
-    if (!status.running && !status.configured) { setError('Set a separate chat code first.'); return; }
+    if (!status.running && !status.configured && !code) { setError('Type a chat code first. It must be different from the Remote code.'); return; }
     if (!status.running && !usableAddress) { setError('Choose an available network address first.'); return; }
+    // A first code that was typed but not saved is saved here, so nothing is silently ignored.
+    if (!status.running && !status.configured) {
+      if (!await run(() => window.presenter.saveChatCode(code))) return;
+      setCode('');
+    }
     await run(() => status.running ? window.presenter.stopChat() : window.presenter.startChat(address));
   }
   return <section className="chat-management" tabIndex={0} aria-label="User Management">
     <header><p className="eyebrow">PRESENTER · ACCESS</p><h1>User Management</h1>
       <p className="muted">Remote View, Remote Control and Chat are separate permissions. Linking does not grant another permission.</p></header>
-    {(error || status?.error || remoteError || remote?.error) && <p className="error" role="alert">{error || status?.error || remoteError || remote?.error}</p>}
+    {(remoteError || remote?.error) && <p className="error" role="alert">{remoteError || remote?.error}</p>}
     <div className="chat-management-grid">
       <section className="panel chat-manage-panel"><div className="panel-header"><div><h2>Chat</h2><p className="muted">{status ? status.running ? 'On' : 'Off' : 'Status unavailable'}</p></div>
         <button className="button button-primary compact" disabled={!status || busy} onClick={() => void toggle()}>{status?.running ? 'Turn Chat off' : 'Turn Chat on'}</button></div>
@@ -96,6 +101,8 @@ export function UserManagement({ chat, remote, remoteRefresh, openRemote }: {
           <label>Separate chat code<input type="password" autoComplete="new-password" value={code} minLength={4} maxLength={128} required onChange={(event) => setCode(event.target.value)} placeholder={status?.configured ? 'Enter a new code' : 'Choose a code'} /></label>
           <button type="submit" className="button button-outline compact" disabled={busy}>{status?.configured ? 'Change code' : 'Save code'}</button>
         </form>
+        {(error || status?.error) && <p className="error" role="alert">{error || status?.error}</p>}
+        {status && !status.configured && <p className="muted">At least 4 characters, and different from the Remote code. Turning Chat on also saves it.</p>}
         {status?.url && <div><p className="chat-url">{status.url}</p><div className="actions">
           <button className="button button-outline compact" onClick={() => void navigator.clipboard.writeText(status.url!).catch(() => setError('Could not copy the chat address.'))}>Copy link</button>
           {status.address !== '127.0.0.1' && <button className="button button-outline compact" onClick={() => setQr(!qr)} aria-expanded={qr}>QR code</button>}</div>
@@ -212,7 +219,6 @@ export function FloatingChat({ chat, obsOpen, list, setList, toggle, manage }: {
     const timer = window.setTimeout(() => setToast(''), 8000);
     return () => window.clearTimeout(timer);
   }, [toast]);
-  if (!list && !status?.groups.length) return null;
   const groups = status?.groups ?? [];
   function openGroup(id: string) {
     setOpen((old) => [...old.filter((item) => item !== id), id].slice(-2));
@@ -250,8 +256,9 @@ export function FloatingChat({ chat, obsOpen, list, setList, toggle, manage }: {
           <button disabled={busy || !status.running || !(drafts[id] ?? '').trim()}>Send</button></form>
       </section>;
     })}</div>
-    {groups.length > 0 && <div className="chat-dock">{groups.filter((group) => recent.includes(group.id)).map((group) => <button key={group.id} onClick={() => openGroup(group.id)} aria-label={`Open ${group.name} chat${unread(group.id) ? `, ${unread(group.id)} unread` : ''}`}>
+    <div className="chat-dock">{groups.filter((group) => recent.includes(group.id)).map((group) => <button key={group.id} onClick={() => openGroup(group.id)} aria-label={`Open ${group.name} chat${unread(group.id) ? `, ${unread(group.id)} unread` : ''}`}>
       {group.name}{unread(group.id) > 0 && <b>{unread(group.id)}</b>}</button>)}
-      <button onClick={() => setList(!list)} aria-expanded={list} aria-label={`Chats${total ? `, ${total} unread` : ''}`}>Chats{total > 0 && <b>{total}</b>}</button></div>}
+      <button type="button" className="chat-icon" title="Chats" onClick={() => setList(!list)} aria-expanded={list} aria-label={`Chats${total ? `, ${total} unread` : ''}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 3V5zm4 4h8m-8 4h5" /></svg>{total > 0 && <b>{total > 99 ? '99+' : total}</b>}</button></div>
   </aside>;
 }

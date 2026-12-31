@@ -297,7 +297,8 @@ Create a named group with at least one approved Chat device (Presenter is the
 other member). Add devices with the selector or drag and drop. New members
 see only messages sent after joining; disconnected members can catch up while
 Presenter remains open. Remove members, delete groups, or forget revoked
-devices after removing them from all groups. The Chats button opens the group
+devices after removing them from all groups. The round chat icon at the bottom right is
+always shown, with the number of unread messages above it. It opens the group
 list, with up to two conversations and recent minimized group buttons.
 Opening the OBS quick panel minimizes open Chat windows.
 
