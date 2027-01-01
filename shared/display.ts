@@ -127,7 +127,13 @@ export interface RemoteStatus {
 }
 export type RemoteCommand =
   | { kind: 'bible'; book: number; chapter: number; verse: number; primaryId: string; secondaryId: string }
-  | { kind: 'song'; id: string; generation: number; index: number };
+  | { kind: 'song'; id: string; generation: number; index: number }
+  | { kind: 'output'; action: 'blank' | 'show' }
+  | { kind: 'step'; direction: 1 | -1 }
+  | { kind: 'shortcut'; slot: ServiceSlot }
+  | { kind: 'service'; id: string };
+// "sent" is used where the output has nothing to measure, such as Blank or a video.
+export type RemoteResult = 'confirmed' | 'unknown' | 'sent';
 export interface RemoteOutputSettings {
   verse: BibleRole;
   reference: BibleRole;
@@ -172,7 +178,46 @@ export interface BibleVerse {
   secondary: string | null;
 }
 
+export interface BibleFound {
+  book: number;
+  chapter: number;
+  verse: number | null;
+  endVerse: number | null;
+  primaryReference: string;
+  secondaryReference: string;
+  primary: string | null;
+  secondary: string | null;
+}
+export interface BibleFindResult {
+  primaryId: string;
+  secondaryId: string;
+  references: BibleFound[];
+  matches: BibleFound[];
+  total: number;
+  message: string | null;
+}
+export interface RecoveryOffer {
+  savedAt: number;
+  status: 'live' | 'blank';
+  title: string;
+  screen: 'none' | 'connected' | 'missing';
+  screenLabel: string | null;
+}
+
 export interface PresenterAPI {
+  getServiceOrder(): Promise<ServiceOrder>;
+  updateServiceOrder(items: ServiceItem[], revision: number): Promise<ServiceOrder>;
+  resetServicePosition(): Promise<ServiceOrder>;
+  onServiceOrderChanged(callback: (order: ServiceOrder) => void): () => void;
+  presentServiceItem(id: string, settings: RemoteOutputSettings): Promise<ProjectionState>;
+  stepProjection(direction: 1 | -1, settings: RemoteOutputSettings): Promise<ProjectionState>;
+  onAnnouncementRequest(callback: (id: string, postId: string) => void): () => void;
+  replyAnnouncement(id: string, value: { live: AnnouncementLive } | { error: string }): void;
+  findInBible(query: string): Promise<BibleFindResult>;
+  getRecovery(): Promise<RecoveryOffer | null>;
+  restoreRecovery(): Promise<ProjectionState>;
+  dismissRecovery(): Promise<void>;
+  onRecoveryChanged(callback: () => void): () => void;
   getAnnouncements(): Promise<AnnouncementLibrary>;
   onAnnouncementProgress(callback: (message: string) => void): () => void;
   stageAnnouncements(): Promise<AnnouncementStage>;
@@ -292,6 +337,7 @@ export interface PresenterAPI {
 }
 import type { SongHistoryItem, SongLibrary, SongOperationResult, SongStage } from './songs';
 import type { SchedulePreview } from './scheduleFile';
+import type { ServiceItem, ServiceOrder } from './serviceOrder';
 import type { ObsConfig, ObsRenderStatus, ObsSettings, ObsSlot } from './obs';
 import type { ObsAction, ObsConnectRequest, ObsControlState, ObsDiscovery, ObsHealth, ObsPreviewRestartResult } from './obsControl';
 import type { ChatStatus } from './chat';

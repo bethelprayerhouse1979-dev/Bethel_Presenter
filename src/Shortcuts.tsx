@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react';
 import { addedServiceSlots, serviceLabels, serviceSlots } from '../shared/display';
 import type { ServiceSlot } from '../shared/display';
 
-export type ShortcutAction = 'blank' | 'go-live' | 'stop' | 'search' | ServiceSlot;
+export type ShortcutAction = 'blank' | 'go-live' | 'stop' | 'search' | 'next-item' | 'bible-jump' | ServiceSlot;
 const actions: { id: ShortcutAction; label: string; live: boolean; initial: string }[] = [
   { id: 'blank', label: 'Blank output', live: true, initial: 'Ctrl+Shift+F8' },
   { id: 'go-live', label: 'Go Live', live: true, initial: 'Ctrl+Shift+F9' },
   { id: 'stop', label: 'Stop output', live: true, initial: '' },
   ...serviceSlots.map((slot) => ({ id: slot, label: serviceLabels[slot], live: true, initial: '' })),
+  { id: 'next-item', label: 'Next service item', live: true, initial: '' },
   { id: 'search', label: 'Search songs', live: false, initial: '' },
+  { id: 'bible-jump', label: 'Go to a Bible verse', live: false, initial: '' },
 ];
+// Added after shortcuts were first saved, so an older saved set is still complete without them.
+const addedActions: string[] = [...addedServiceSlots, 'next-item', 'bible-jump'];
 type Bindings = Record<string, string>;
 const storageKey = 'bethel-presenter-shortcuts-v1';
 const changed = 'presenter-shortcuts-changed';
@@ -50,7 +54,7 @@ function load(): { bindings: Bindings; error: string } {
       }
       bindings[id] = binding;
     }
-    if (actions.some((action) => !(action.id in value) && !addedServiceSlots.some((slot) => slot === action.id))) throw new Error('Incomplete shortcut settings.');
+    if (actions.some((action) => !(action.id in value) && !addedActions.includes(action.id))) throw new Error('Incomplete shortcut settings.');
     return { bindings, error: '' };
   } catch (reason) {
     return { bindings: Object.fromEntries(actions.map((action) => [action.id, ''])),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BibleLibrary, BibleLocation, BibleRole, BibleSlide, BibleVerse, ProjectionState, RecentBibleReference, SlideAppearance } from '../shared/display';
 import { bibleLibraryChanged } from './Settings';
+import { BibleFinder } from './BibleFinder';
 
 const failureMessage = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
 
@@ -35,7 +36,7 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
   const [loadedVerses, setLoadedVerses] = useState<{ book: number; chapter: number } | null>(null);
   const recentBox = useRef<HTMLDivElement>(null);
   const pendingRecent = useRef<BibleLocation | null>(null);
-  const pendingNavigation = useRef<BibleLocation | null>(null);
+  const pendingNavigation = useRef<{ book: number; chapter: number; verse: number | null } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -136,9 +137,18 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
     return () => { current = false; };
   }, [book, chapter, library?.primaryId, library?.secondaryId, library?.ready, pairRevision]);
 
-  useEffect(() => window.presenter.onRemoteNavigation((navigation) => {
-    if (navigation.kind !== 'bible' || navigation.primaryId !== library?.primaryId || navigation.secondaryId !== library?.secondaryId) return;
-    const target = navigation.location;
+  function select(verse: number | null) {
+    setVerseNumber(verse);
+    // After the rows for a newly opened chapter are on the page.
+    requestAnimationFrame(() => {
+      document.querySelector('.book-list [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+      if (verse === null) return;
+      document.getElementById(`verse-row-${verse}`)?.scrollIntoView({ block: 'nearest' });
+      document.getElementById(`verse-number-${verse}`)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function goTo(target: { book: number; chapter: number; verse: number | null }) {
     pendingRecent.current = null;
     pendingNavigation.current = target;
     setBookQuery('');
@@ -146,8 +156,12 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
     else if (chapter !== target.chapter) setChapter(target.chapter);
     else if (loadedVerses?.book === target.book && loadedVerses.chapter === target.chapter) {
       pendingNavigation.current = null;
-      setVerseNumber(target.verse);
+      select(target.verse);
     }
+  }
+  useEffect(() => window.presenter.onRemoteNavigation((navigation) => {
+    if (navigation.kind !== 'bible' || navigation.primaryId !== library?.primaryId || navigation.secondaryId !== library?.secondaryId) return;
+    goTo(navigation.location);
   }), [book, chapter, library?.primaryId, library?.secondaryId, loadedVerses]);
 
   useEffect(() => {
@@ -155,8 +169,8 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
     if (!target || loadedVerses?.book !== target.book || loadedVerses.chapter !== target.chapter ||
         book !== target.book || chapter !== target.chapter) return;
     pendingNavigation.current = null;
-    if (verses.some((item) => item.number === target.verse)) setVerseNumber(target.verse);
-    else setError('The remote verse is unavailable in the current Bibles.');
+    if (target.verse === null || verses.some((item) => item.number === target.verse)) select(target.verse);
+    else setError('That verse is unavailable in the current Bibles.');
   }, [loadedVerses, book, chapter, verses]);
 
   async function saveRoles() {
@@ -235,6 +249,13 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
     }
   }
 
+  const current = (pair: { primaryId: string; secondaryId: string }) => {
+    if (pair.primaryId === library?.primaryId && pair.secondaryId === library.secondaryId) { setError(null); return true; }
+    setError('Bible settings changed. Search again.');
+    return false;
+  };
+  const running = projection?.status === 'live' || projection?.status === 'blank';
+
   const selectedSlide = projection?.pending?.kind === 'bible' ? projection.pending.bible : null;
   const previousBibles = selectedSlide && library &&
     (selectedSlide.primaryId !== library.primaryId || selectedSlide.secondaryId !== library.secondaryId);
@@ -247,6 +268,12 @@ export function BiblePanel({ busy, perform, verseRole, setVerseRole, referenceRo
       <div className="scripture-heading">
         <div><p className="eyebrow">SCRIPTURE</p><h1 id="bible-title">Bible</h1></div>
         <div className="scripture-actions">
+          {library?.ready && <BibleFinder inputId="bible-finder" pickHint="Enter opens it here without changing output."
+            againHint={running ? 'Press Enter again to show it Live' : undefined}
+            onPick={(found, pair) => { if (current(pair)) goTo(found); }}
+            onAgain={running ? (found, pair) => {
+              if (found.verse !== null && current(pair)) presentRecent({ book: found.book, chapter: found.chapter, verse: found.verse, ...pair, reference: found.primaryReference });
+            } : undefined} />}
           <button type="button" className="theme-control" role="switch" aria-label="Show secondary verses"
             aria-checked={showSecondary} onClick={() => setShowSecondary(!showSecondary)}>
             <span>Secondary verses</span><span className="switch-track" aria-hidden="true"><span /></span>

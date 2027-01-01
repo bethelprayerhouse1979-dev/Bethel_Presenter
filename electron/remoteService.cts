@@ -4,9 +4,13 @@ import { pipeline } from 'node:stream/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import fs = require('node:fs/promises');
 import path = require('node:path');
-import type { ProjectionState, RecentBibleReference, RemoteCommand, RemotePending, RemoteStatus } from '../shared/display';
+import { serviceLabels, serviceSlots } from '../shared/display';
+import type { ProjectionState, RecentBibleReference, RemoteCommand, RemotePending, RemoteResult, RemoteStatus } from '../shared/display';
+import { nextServiceItem, serviceItemShowing, serviceKinds } from '../shared/serviceOrder';
 import { songContent } from '../shared/songs';
-import { getBibleChapters, getBibleLibrary, getBibleVerses } from './bible.cjs';
+import { searchText } from '../shared/bibleReference';
+import { getServiceOrder } from './serviceOrder.cjs';
+import { findInBible, getBibleChapters, getBibleLibrary, getBibleVerses } from './bible.cjs';
 import { getSongs } from './songs.cjs';
 import { approveRemoteDevice, remoteDeviceForToken, remoteDeviceRole, remoteDevices, remoteGeneration, verifyRemoteCode } from './remoteAccess.cjs';
 import { localAddresses } from './localNetwork.cjs';
@@ -33,7 +37,7 @@ let stageRequests = 0;
 let notify: () => void = () => {};
 let getProjection: () => ProjectionState;
 let getRecent: () => RecentBibleReference[];
-let present: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<'confirmed' | 'unknown'>;
+let present: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<RemoteResult>;
 let mirrorFrame: () => Promise<Buffer | null>;
 
 export class RemoteActionError extends Error {}
@@ -144,6 +148,14 @@ function parseCommand(value: unknown): RemoteCommand | null {
       value.id.length > 0 && value.id.length <= 200 && integer(value.generation, 0, Number.MAX_SAFE_INTEGER) &&
       integer(value.index, 0, 999)) {
     return { kind: 'song', id: value.id, generation: value.generation, index: value.index };
+  }
+  const size = Object.keys(value).length;
+  if (value.kind === 'output' && size === 2 && (value.action === 'blank' || value.action === 'show')) return { kind: 'output', action: value.action };
+  if (value.kind === 'step' && size === 2 && (value.direction === 1 || value.direction === -1)) return { kind: 'step', direction: value.direction };
+  if (value.kind === 'service' && size === 2 && typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 100) return { kind: 'service', id: value.id };
+  if (value.kind === 'shortcut' && size === 2) {
+    const slot = serviceSlots.find((entry) => entry === value.slot);
+    if (slot) return { kind: 'shortcut', slot };
   }
   return null;
 }
@@ -393,7 +405,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     };
     try {
       const result = await present(command, authorized);
-      if (!response.destroyed) json(response, result === 'confirmed' ? 200 : 202, { result });
+      if (!response.destroyed) json(response, result === 'unknown' ? 202 : 200, { result });
     } catch (error) {
       if (!(error instanceof RemoteActionError)) throw error;
       if (!response.destroyed) json(response, 409, { error: error.message });
@@ -454,8 +466,16 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const token = cookieToken(request);
     if (!token || !await remoteDeviceRole(tokenHash(token))) { json(response, 403, { error: 'Device is not approved.' }); return; }
     const state = getProjection();
+    const order = await getServiceOrder();
+    const { assignments } = getMediaLibrary();
     json(response, 200, {
       status: state.status,
+      canShow: state.status === 'blank' && state.pending !== null,
+      canStep: state.status !== 'stopped' && (state.pending?.kind === 'song' || state.pending?.kind === 'announcement' || state.pending?.kind === 'bible'),
+      announcement: state.status === 'live' && state.announcement ? state.announcement.title : null,
+      service: { revision: order.revision, current: order.current, next: nextServiceItem(order.items, order.current)?.id ?? null,
+        showing: order.items.filter((item) => serviceItemShowing(item, state, assignments)).map((item) => item.id) },
+      shortcut: state.status === 'live' && state.media ? serviceSlots.filter((slot) => assignments[slot] === state.media?.id) : [],
       text: state.status === 'live' ? state.bible?.text ?? state.text : null,
       reference: state.status === 'live' ? state.bible?.reference ?? null : null,
       media: state.status === 'live' && state.media ? state.media.name : null,
@@ -468,7 +488,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }); return;
   }
   if (request.method === 'GET' && (pathname === '/remote/api/bible' || pathname === '/remote/api/chapters' ||
-      pathname === '/remote/api/verses' || pathname === '/remote/api/schedule' || pathname === '/remote/api/song')) {
+      pathname === '/remote/api/verses' || pathname === '/remote/api/schedule' || pathname === '/remote/api/song' ||
+      pathname === '/remote/api/find' || pathname === '/remote/api/songs' || pathname === '/remote/api/service')) {
     const token = cookieToken(request);
     if (!token || !await remoteDeviceRole(tokenHash(token))) { json(response, 403, { error: 'Device is not approved.' }); return; }
     const authorized = async () => {
@@ -503,7 +524,48 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
       json(response, 200, { items }); return;
     }
+    if (pathname === '/remote/api/find') {
+      const query = url.searchParams.get('q');
+      if (!exactQuery(url.searchParams, ['q']) || query === null || query.length > 200) { json(response, 400, { error: 'Type a shorter reference or phrase.' }); return; }
+      if (!(await getBibleLibrary()).ready) { json(response, 409, { error: 'Select and confirm both Bibles on the laptop.' }); return; }
+      const result = await findInBible(query);
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { ...result, matches: result.matches.slice(0, 40) }); return;
+    }
+    if (pathname === '/remote/api/service') {
+      if (!exactQuery(url.searchParams, [])) { json(response, 400, { error: 'Invalid request.' }); return; }
+      const order = await getServiceOrder();
+      const media = getMediaLibrary();
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { revision: order.revision,
+        items: order.items.map((item) => ({ id: item.id, kind: item.kind, label: serviceKinds[item.kind], title: item.title })),
+        shortcuts: serviceSlots.map((slot) => ({ slot, label: serviceLabels[slot], assigned: media.items.some((item) => item.id === media.assignments[slot]) })) });
+      return;
+    }
     const library = await getSongs();
+    if (pathname === '/remote/api/songs') {
+      const query = url.searchParams.get('q');
+      if (!exactQuery(url.searchParams, ['q']) || query === null || query.length > 200) { json(response, 400, { error: 'Type a shorter song search.' }); return; }
+      const words = searchText(query).split(' ').filter(Boolean);
+      const titles: { id: string; title: string }[] = [], lyrics: { id: string; title: string }[] = [];
+      for (const song of words.length ? library.songs : []) {
+        if (song.hidden) continue;
+        const content = songContent(song);
+        const names = searchText(`${content.title} ${content.titleTamil ?? ''}`);
+        if (words.every((word) => names.includes(word))) titles.push({ id: song.id, title: content.title });
+        else {
+          const text = searchText(content.slides.map((slide) => slide.text).join(' '));
+          if (words.every((word) => text.includes(word))) lyrics.push({ id: song.id, title: content.title });
+        }
+      }
+      const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+      for (const list of [titles, lyrics]) list.sort((left, right) => order.compare(left.title, right.title));
+      const total = titles.length + lyrics.length;
+      if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
+      json(response, 200, { generation: library.generation, total,
+        songs: [...titles, ...lyrics.map((song) => ({ ...song, inLyrics: true }))].slice(0, 50) });
+      return;
+    }
     if (pathname === '/remote/api/schedule') {
       if (!exactQuery(url.searchParams, [])) { json(response, 400, { error: 'Invalid request.' }); return; }
       const songs = new Map(library.songs.map((item) => [item.id, item]));
@@ -519,9 +581,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const generationText = url.searchParams.get('generation');
     if (!id || id.length > 200 || !generationText || !/^(0|[1-9]\d*)$/.test(generationText) ||
         !Number.isSafeInteger(Number(generationText))) { json(response, 400, { error: 'Invalid song selection.' }); return; }
-    if (Number(generationText) !== library.generation) { json(response, 409, { error: 'The schedule changed. Reload it.' }); return; }
-    const item = library.songs.find((entry) => entry.id === id && !entry.hidden && library.schedule.includes(id));
-    if (!item) { json(response, 404, { error: 'Song is no longer scheduled.' }); return; }
+    if (Number(generationText) !== library.generation) { json(response, 409, { error: 'The song library changed. Reload it.' }); return; }
+    const item = library.songs.find((entry) => entry.id === id && !entry.hidden);
+    if (!item) { json(response, 404, { error: 'That song is no longer in the library.' }); return; }
     const content = songContent(item);
     if (!await authorized()) { json(response, 403, { error: 'Device is not approved.' }); return; }
     json(response, 200, { id, generation: library.generation, title: content.title,
@@ -533,7 +595,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 
 export async function startRemote(address: unknown, currentProjection: () => ProjectionState,
   recent: () => RecentBibleReference[],
-  onPresent: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<'confirmed' | 'unknown'>,
+  onPresent: (command: RemoteCommand, authorized: () => Promise<boolean>) => Promise<RemoteResult>,
   onMirrorFrame: () => Promise<Buffer | null>, onChange: () => void): Promise<RemoteStatus> {
   if (server || transition) throw new Error('The remote service is already running or changing.');
   if (typeof address !== 'string' || !remoteAddresses().includes(address)) throw new Error('Select an available local network address.');

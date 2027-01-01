@@ -30,10 +30,14 @@
       <nav class="tabs" aria-label="Remote sections">
         <button type="button" id="bible-tab" aria-pressed="true">Bible</button>
         <button type="button" id="songs-tab" aria-pressed="false">Songs</button>
+        <button type="button" id="service-tab" aria-pressed="false">Service</button>
       </nav>
       <p id="browse-error" class="message" role="alert"></p>
       <div id="bible-pane">
         <div class="pane-heading"><h2>Bible</h2><div><button type="button" class="secondary" id="show-recent" aria-expanded="false">Recent</button> <button type="button" class="secondary" id="reload-bible">Reload books</button></div></div>
+        <input type="search" id="bible-find" class="find" maxlength="200" autocomplete="off" aria-label="Go to a reference or search words" placeholder="Go to jn 3 16, or search words">
+        <p id="bible-find-note" class="find-note" role="status" hidden></p>
+        <div id="bible-found" class="scroll-list found" hidden></div>
         <div id="recent-panel" class="column" hidden>
           <div class="pane-heading"><strong>Recent references</strong><button type="button" class="secondary" id="reload-recent">Refresh</button></div>
           <p id="recent-changed" class="notice" hidden>Recent references changed. Refresh to see the latest list.</p>
@@ -48,10 +52,25 @@
       </div>
       <div id="songs-pane" hidden>
         <div class="pane-heading"><h2>Songs</h2><button type="button" class="secondary" id="show-schedule" aria-haspopup="dialog">Schedule</button></div>
+        <input type="search" id="song-find" class="find" maxlength="200" autocomplete="off" aria-label="Search all songs" placeholder="Search all songs by title or words">
+        <p id="song-find-note" class="find-note" role="status" hidden></p>
+        <div id="song-found" class="scroll-list found" hidden></div>
         <div class="songs-layout">
           <dialog class="schedule" id="schedule-panel" aria-labelledby="schedule-heading"><div class="pane-heading"><strong id="schedule-heading">Schedule</strong><div><button type="button" class="secondary" id="reload-schedule">Reload</button> <button type="button" class="secondary" id="close-schedule" aria-label="Close schedule">×</button></div></div><div id="schedule" class="scroll-list"></div></dialog>
-          <div><h3 id="song-title">Choose a scheduled song</h3><div id="slides" class="slides"></div></div>
+          <div><h3 id="song-title">Choose a song</h3><div id="slides" class="slides"></div></div>
         </div>
+      </div>
+      <div id="service-pane" hidden>
+        <div class="pane-heading"><h2>Service order</h2><button type="button" class="secondary" id="reload-service">Reload</button></div>
+        <div id="service-items" class="service-items"></div>
+        <h3 class="shortcut-heading">Service shortcuts</h3>
+        <div id="service-shortcuts" class="service-shortcuts"></div>
+      </div>
+      <div class="control-bar" id="control-bar" role="group" aria-label="Output controls">
+        <button type="button" id="step-back" aria-label="Previous slide">◀ Prev</button>
+        <button type="button" id="blank">Blank</button>
+        <button type="button" id="step-next" aria-label="Next slide">Next ▶</button>
+        <button type="button" id="next-item"><small>NEXT ITEM</small><span id="next-item-title"></span></button>
       </div>
     </section>
     <p id="message" class="message" role="status" aria-live="polite"></p>

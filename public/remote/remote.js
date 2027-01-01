@@ -20,6 +20,9 @@
   let liveContent = null;
   let selectedSong = null;
   let sending = false;
+  let blanking = false;
+  let service = null;
+  let serviceRequest = 0;
 
   function button(label, selected, action, secondary) {
     const item = document.createElement('button');
@@ -108,6 +111,7 @@
   }
 
   function updateLiveHighlights() {
+    updateServiceHighlights();
     const liveBible = liveContent?.bible;
     const verse = currentVerses.find((item) => item.number === previewSelection?.verse);
     const location = liveBible?.location;
@@ -133,10 +137,52 @@
     }
   }
 
+  function updateServiceHighlights() {
+    const state = liveContent?.service;
+    for (const item of get('service-items').children) {
+      item.classList.toggle('is-current', state?.current === item.dataset.itemId);
+      item.classList.toggle('is-live', Boolean(state?.showing.includes(item.dataset.itemId)));
+    }
+    for (const item of get('service-shortcuts').children) {
+      const live = Boolean(liveContent?.shortcut?.includes(item.dataset.slot));
+      item.classList.toggle('is-live', live);
+      item.setAttribute('aria-pressed', String(live));
+    }
+  }
+
   function updateActionAvailability() {
     const disabled = role !== 'control' || outputStatus === 'stopped' || sending;
     get('preview').disabled = disabled || !previewSelection;
     for (const item of get('slides').children) item.disabled = disabled;
+    // Each button follows what the laptop last reported, so nothing is offered that it would refuse.
+    const order = liveContent?.service;
+    get('control-bar').hidden = role !== 'control';
+    get('step-back').disabled = get('step-next').disabled = disabled || !liveContent?.canStep;
+    get('blank').textContent = outputStatus === 'blank' ? 'Show' : 'Blank';
+    get('blank').disabled = role !== 'control' || blanking || (outputStatus !== 'live' && !liveContent?.canShow);
+    get('next-item').disabled = disabled || !order?.next;
+    get('next-item-title').textContent = order?.next ? serviceTitle(order.next) : 'End of order';
+    for (const item of document.querySelectorAll('#service-items button, #service-shortcuts button')) {
+      item.disabled = disabled || item.dataset.unavailable === 'true';
+    }
+  }
+
+  function serviceTitle(id) { return service?.items.find((item) => item.id === id)?.title ?? 'Next'; }
+
+  // Blank does not wait for a slide that is still being confirmed.
+  async function sendBlank() {
+    if (blanking || role !== 'control') return;
+    blanking = true;
+    updateActionAvailability();
+    const action = outputStatus === 'blank' ? 'show' : 'blank';
+    try {
+      const response = await fetch('/remote/api/present', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'output', action }), signal: AbortSignal.timeout(8000) });
+      const result = await response.json();
+      get('command-status').textContent = !response.ok ? result.error || 'Presenter rejected the request.' : action === 'blank' ? 'Output blanked.' : 'Output shown.';
+      await refresh();
+    } catch { get('command-status').textContent = 'The outcome is unknown. Check the laptop and outputs before trying again.'; }
+    finally { blanking = false; updateActionAvailability(); }
   }
 
   async function sendLive(command) {
@@ -145,7 +191,8 @@
     updateActionAvailability();
     get('command-status').textContent = 'Sending to Presenter...';
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 12000);
+    // Longer than the laptop's own limits, so its answer is not cut off.
+    const timer = setTimeout(() => abort.abort(), command.kind === 'service' ? 20000 : 12000);
     try {
       let response;
       try {
@@ -158,6 +205,7 @@
       const result = await response.json();
       if (!response.ok) get('command-status').textContent = result.error || 'Presenter rejected the request.';
       else if (result.result === 'confirmed') get('command-status').textContent = 'Output renderer confirmed the slide. Check OBS or the projector.';
+      else if (result.result === 'sent') get('command-status').textContent = 'Sent to output. Check OBS or the projector.';
       else get('command-status').textContent = 'The outcome is unconfirmed. Check the laptop and outputs before trying again.';
       await refresh();
     } catch {
@@ -196,19 +244,102 @@
         primaryId: bible.primaryId, secondaryId: bible.secondaryId });
       return;
     }
-    const book = bible.books.find((item) => item.number === reference.book);
-    if (!book) { errorMessage(new Error('That book is unavailable in the current Bibles.')); return; }
-    if (!await selectBook(book)) return;
-    if (![...get('chapters').children].some((item) => item.textContent === String(reference.chapter))) {
-      errorMessage(new Error('That chapter is unavailable in the current Bibles.')); return;
-    }
-    if (!await selectChapter(reference.chapter)) return;
-    const verse = currentVerses.find((item) => item.number === reference.verse);
-    if (!verse) { errorMessage(new Error('That verse is unavailable in the current Bibles.')); return; }
-    previewVerse(verse);
+    if (!await openVerse(reference)) return;
     recentSnapshot = null;
     get('recent-panel').hidden = true;
     get('show-recent').setAttribute('aria-expanded', 'false');
+  }
+
+  // Opens a place in the picker as a preview. Nothing is sent to the output.
+  async function openVerse(reference) {
+    const book = bible?.books.find((item) => item.number === reference.book);
+    if (!book) { errorMessage(new Error('That book is unavailable in the current Bibles.')); return false; }
+    if (!await selectBook(book)) return false;
+    if (![...get('chapters').children].some((item) => item.textContent === String(reference.chapter))) {
+      errorMessage(new Error('That chapter is unavailable in the current Bibles.')); return false;
+    }
+    if (!await selectChapter(reference.chapter)) return false;
+    if (reference.verse !== null) {
+      const verse = currentVerses.find((item) => item.number === reference.verse);
+      if (!verse) { errorMessage(new Error('That verse is unavailable in the current Bibles.')); return false; }
+      previewVerse(verse);
+    }
+    for (const id of ['books', 'chapters', 'verses']) get(id).querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+
+  // Searches while typing. Only the newest answer is shown.
+  function liveSearch(name, url, render) {
+    const box = get(`${name}-find`), list = get(`${name}-found`), note = get(`${name}-find-note`);
+    let timer = 0, request = 0;
+    const clear = () => { request += 1; clearTimeout(timer); list.hidden = true; note.hidden = true; list.replaceChildren(); };
+    box.addEventListener('input', () => {
+      clear();
+      const query = box.value.trim(), current = request;
+      if (!query) return;
+      timer = setTimeout(async () => {
+        try {
+          const data = await fetchJson(`${url}?${new URLSearchParams({ q: query })}`);
+          if (current !== request) return;
+          const { items, message } = render(data);
+          list.replaceChildren(...items);
+          list.hidden = !items.length;
+          note.textContent = message; note.hidden = !message;
+        } catch (error) {
+          if (current === request) { note.textContent = error instanceof Error ? error.message : 'Search failed.'; note.hidden = false; }
+        }
+      }, 300);
+    });
+    return () => { box.value = ''; clear(); };
+  }
+  const clearBibleFind = liveSearch('bible', '/remote/api/find', (data) => ({
+    items: [...data.references, ...data.matches].map((found) => {
+      const item = button(found.primaryReference, false, () => {
+        if (!bible || bible.primaryId !== data.primaryId || bible.secondaryId !== data.secondaryId) { errorMessage(new Error('The selected Bibles changed. Reload the books.')); return; }
+        clearBibleFind();
+        void openVerse(found);
+      }, found.verse === null ? 'Open this chapter' : found.primary || found.secondary);
+      item.removeAttribute('aria-pressed');
+      return item;
+    }),
+    message: data.message || (data.total > data.matches.length ? `Showing ${data.matches.length} of ${data.total} verses. Add a word to narrow it.` : ''),
+  }));
+  const clearSongFind = liveSearch('song', '/remote/api/songs', (data) => ({
+    items: data.songs.map((song) => {
+      const item = button(song.title, false, () => { clearSongFind(); void selectSong(song, data.generation); }, song.inLyrics ? 'Words found in the lyrics' : '');
+      item.removeAttribute('aria-pressed');
+      return item;
+    }),
+    message: !data.total ? 'No matching songs.' : data.total > data.songs.length ? `Showing ${data.songs.length} of ${data.total} songs. Add a word to narrow it.` : '',
+  }));
+
+  async function loadService() {
+    const request = ++serviceRequest;
+    try {
+      const data = await fetchJson('/remote/api/service');
+      if (request !== serviceRequest) return;
+      service = data;
+      get('service-items').replaceChildren(...data.items.map((entry) => {
+        const item = document.createElement(entry.kind === 'note' ? 'p' : 'button');
+        if (entry.kind !== 'note') { item.type = 'button'; item.addEventListener('click', () => { void sendLive({ kind: 'service', id: entry.id }); }); }
+        item.className = 'service-item';
+        item.dataset.itemId = entry.id;
+        const label = document.createElement('small'); label.textContent = entry.label.toUpperCase();
+        const title = document.createElement('span'); title.textContent = entry.title;
+        item.append(label, title);
+        return item;
+      }));
+      if (!data.items.length) get('service-items').textContent = 'The service order is empty. Add items on the laptop.';
+      get('service-shortcuts').replaceChildren(...data.shortcuts.map((entry) => {
+        const item = button(entry.label, false, () => { void sendLive({ kind: 'shortcut', slot: entry.slot }); });
+        item.dataset.slot = entry.slot;
+        item.dataset.unavailable = String(!entry.assigned);
+        if (!entry.assigned) item.title = 'No media assigned';
+        return item;
+      }));
+      updateLiveHighlights();
+      updateActionAvailability();
+    } catch (error) { if (request === serviceRequest) errorMessage(error); }
   }
 
   async function loadSchedule() {
@@ -217,13 +348,13 @@
     schedule = null;
     selectedSong = null;
     get('schedule').replaceChildren(); get('slides').replaceChildren();
-    get('song-title').textContent = 'Choose a scheduled song';
+    get('song-title').textContent = 'Choose a song';
     try {
       const next = await fetchJson('/remote/api/schedule');
       if (request !== scheduleRequest) return;
       schedule = next;
       get('schedule').replaceChildren(...schedule.songs.map((song) => {
-        const item = button(song.title, false, () => { void selectSong(song); });
+        const item = button(song.title, false, () => { void selectSong(song, next.generation); });
         item.dataset.songId = song.id;
         return item;
       }));
@@ -233,11 +364,10 @@
     } catch (error) { if (request === scheduleRequest) errorMessage(error); }
   }
 
-  async function selectSong(song) {
-    if (!schedule) return;
+  async function selectSong(song, generation) {
     const request = ++songRequest;
     try {
-      const query = new URLSearchParams({ id: song.id, generation: schedule.generation });
+      const query = new URLSearchParams({ id: song.id, generation });
       const data = await fetchJson(`/remote/api/song?${query}`);
       if (request !== songRequest) return;
       selectedSong = data;
@@ -255,7 +385,7 @@
       get('slides').replaceChildren(...slides);
       updateLiveHighlights();
       updateActionAvailability();
-      get('schedule-panel').close();
+      if (get('schedule-panel').open) get('schedule-panel').close();
       get('browse-error').textContent = '';
     } catch (error) { if (request === songRequest) errorMessage(error); }
   }
@@ -271,7 +401,10 @@
     latestRecent = []; recentSnapshot = null;
     get('books').replaceChildren(); get('chapters').replaceChildren(); get('verses').replaceChildren();
     get('schedule').replaceChildren(); get('slides').replaceChildren();
-    get('song-title').textContent = 'Choose a scheduled song';
+    get('song-title').textContent = 'Choose a song';
+    service = null; serviceRequest += 1;
+    get('service-items').replaceChildren(); get('service-shortcuts').replaceChildren();
+    clearBibleFind(); clearSongFind();
     get('recent-panel').hidden = true; get('show-recent').setAttribute('aria-expanded', 'false');
     clearPreview();
   }
@@ -306,6 +439,7 @@
           void loadBible();
           if (!get('songs-pane').hidden) void loadSchedule();
         }
+        if (service?.revision !== live.service.revision) void loadService();
         get('role').textContent = session.role === 'control' ? 'Approved for control' : 'Approved for viewing';
         get('output-status').textContent = live.status === 'live' ? 'LIVE' : live.status === 'blank' ? 'BLANK' : 'STOPPED';
         get('message').textContent = '';
@@ -377,17 +511,23 @@
   get('reload-schedule').addEventListener('click', () => { void loadSchedule(); });
   get('show-schedule').addEventListener('click', () => { if (!get('schedule-panel').open) get('schedule-panel').showModal(); });
   get('close-schedule').addEventListener('click', () => { get('schedule-panel').close(); });
-  get('bible-tab').addEventListener('click', () => {
-    get('bible-pane').hidden = false; get('songs-pane').hidden = true;
-    get('bible-tab').setAttribute('aria-pressed', 'true'); get('songs-tab').setAttribute('aria-pressed', 'false');
+  function openTab(name) {
+    for (const tab of ['bible', 'songs', 'service']) {
+      get(`${tab}-pane`).hidden = tab !== name;
+      get(`${tab}-tab`).setAttribute('aria-pressed', String(tab === name));
+    }
     get('browse-error').textContent = '';
-  });
-  get('songs-tab').addEventListener('click', () => {
-    get('bible-pane').hidden = true; get('songs-pane').hidden = false;
-    get('bible-tab').setAttribute('aria-pressed', 'false'); get('songs-tab').setAttribute('aria-pressed', 'true');
-    get('browse-error').textContent = '';
-    void loadSchedule();
-  });
+  }
+  get('bible-tab').addEventListener('click', () => { openTab('bible'); });
+  get('songs-tab').addEventListener('click', () => { openTab('songs'); void loadSchedule(); });
+  // Reloaded on opening, because shortcut media can change without changing the order.
+  get('service-tab').addEventListener('click', () => { openTab('service'); void loadService(); });
+  get('reload-service').addEventListener('click', () => { void loadService(); });
+  get('step-back').addEventListener('click', () => { void sendLive({ kind: 'step', direction: -1 }); });
+  get('step-next').addEventListener('click', () => { void sendLive({ kind: 'step', direction: 1 }); });
+  get('blank').addEventListener('click', () => { void sendBlank(); });
+  // The item is named, not "whatever is next", so two quick taps cannot skip one.
+  get('next-item').addEventListener('click', () => { const id = liveContent?.service?.next; if (id) void sendLive({ kind: 'service', id }); });
   void refresh();
   setInterval(() => { void refresh(); }, 2000);
 })();

@@ -5,7 +5,7 @@ import type { MediaLibrary, ProjectionState, ServiceSlot } from '../shared/displ
 import { ServiceStrip } from './ServiceStrip';
 import './quick.css';
 
-const paths: Record<ServiceSlot | 'remote' | 'obs' | 'chat' | 'requests' | 'stage' | 'output' | 'projector' | 'gear' | 'pin' | 'quick', ReactNode> = {
+const paths: Record<ServiceSlot | 'remote' | 'obs' | 'chat' | 'requests' | 'stage' | 'output' | 'projector' | 'gear' | 'pin' | 'quick' | 'order', ReactNode> = {
   intro: <path d="M5 4v16M9 5l11 7-11 7z" />,
   offering: <path d="M12 8c-3-6-9-2-4 2l4 3 4-3c5-4-1-8-4-2zM3 17h4l4 3h6l4-4" />,
   testimonies: <path d="M4 5h16v11H9l-5 4zm4 4h8m-8 3h5" />,
@@ -27,6 +27,7 @@ const paths: Record<ServiceSlot | 'remote' | 'obs' | 'chat' | 'requests' | 'stag
   output: <path d="M4 7h10m4 0h2M4 17h4m4 0h8M16 5v4M10 15v4" />,
   projector: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4m-4 0h8m-4-13v6m-3-3h6" /></>,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>,
+  order: <path d="M4 6h2m3 0h11M4 12h2m3 0h11M4 18h2m3 0h11" />,
   pin: <path d="M9 4h6l-1 6 3 3H7l3-3-1-6zm3 9v7" />,
   quick: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
 };
@@ -55,7 +56,7 @@ export function QuickHeader(props: {
   projection: ProjectionState | null; busy: boolean; perform: (action: () => Promise<ProjectionState>) => Promise<boolean>;
   startOutput: () => void; startDisabled: boolean; library: MediaLibrary | null; openMedia: () => void;
   remote: ServiceStatus; obs: ServiceStatus & { lost: boolean }; obsPopover: ReactNode; chat: ServiceStatus;
-  requests: number; openRequests: () => void; openStage: () => void; openOutputSettings: () => void;
+  requests: number; openRequests: () => void; openStage: () => void; openOutputSettings: () => void; openService: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -158,6 +159,7 @@ export function QuickHeader(props: {
           <Tile icon="chat" label="Chat" name={chat.label} title={chat.description} pressed={chat.on} error={chat.error}
             disabled={chat.disabled} onClick={() => void toggle(chat)} />
           <Tile icon="requests" label="Requests" name={`Access requests · ${props.requests} pending`} count={props.requests} onClick={() => run(props.openRequests)} />
+          <Tile icon="order" label="Service order" onClick={() => run(props.openService)} />
           <Tile icon="stage" label="Stage view" onClick={() => run(props.openStage)} />
           <Tile icon="output" label="Output settings" onClick={() => run(props.openOutputSettings)} />
           {noProjector && <Tile icon="projector" label="Add projector" warn disabled={busy} onClick={() => run(props.startOutput)} />}

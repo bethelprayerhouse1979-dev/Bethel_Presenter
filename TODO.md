@@ -7,6 +7,17 @@ Where old proposals conflict, this handoff and the current code take priority.
 
 ## Current output, schedule and remote follow-up
 
+- Service Order, Bible quick jump and word search, phone output controls and
+  output recovery are implemented in source, with automated tests against
+  disposable profiles. No installer has been built with them.
+- [ ] Rehearse a whole service from Service Order with the real projector and
+  OBS, including announcements with images and the assigned videos.
+- [ ] On actual phones, check the bottom control bar (screen sizes, browser
+  toolbars, on-screen keyboard), search speed over Wi-Fi and two Control phones
+  used together. Review which approved devices should keep Control.
+- [ ] Restore output after switching the laptop off during a slide, with the
+  projector connected, disconnected and moved to another port.
+- Other ideas are in [FUTURE-FEATURES.md](FUTURE-FEATURES.md).
 - Stage View is implemented in 0.7.4. Validate third-screen detection and
   unplug/reconnect, readability at real viewing distances, physical phones,
   actual Wi-Fi and coexistence with projector, Chat and OBS before service use.

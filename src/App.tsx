@@ -20,9 +20,14 @@ import { StagePanel } from './StagePanel';
 import { StagePage } from './StagePage';
 import { QuickHeader } from './QuickHeader';
 import { Announcements } from './Announcements';
+import { buildAnnouncementLive } from './buildAnnouncement';
+import { RecoveryBar } from './RecoveryBar';
+import { ServicePage } from './ServicePage';
+import { useServiceOrder } from './useServiceOrder';
+import { nextServiceItem } from '../shared/serviceOrder';
 
 type Theme = 'light' | 'dark';
-type Page = 'home' | 'bible' | 'songs' | 'media' | 'settings' | 'obs' | 'users' | 'announcements' | 'stage';
+type Page = 'home' | 'bible' | 'songs' | 'media' | 'settings' | 'obs' | 'users' | 'announcements' | 'stage' | 'service';
 
 function initialTheme(): { theme: Theme; error: string | null } {
   try {
@@ -123,6 +128,16 @@ export function App() {
   const displayRequest = useRef(0);
   const { projection, error: projectionError, accept } = useProjection();
 
+  const service = useServiceOrder();
+  const outputSettings = () => ({ verse: bibleOutput.verse, reference: bibleOutput.reference, appearance: slideAppearance.value,
+    valid: !bibleOutput.error && !slideAppearance.error });
+  const presentService = (id: string) => perform(() => window.presenter.presentServiceItem(id, outputSettings()));
+  const stepOutput = (direction: 1 | -1) => perform(() => window.presenter.stepProjection(direction, outputSettings()));
+  useEffect(() => window.presenter.onAnnouncementRequest((id, postId) => {
+    buildAnnouncementLive(postId).then((live) => window.presenter.replyAnnouncement(id, { live }))
+      .catch((reason: unknown) => window.presenter.replyAnnouncement(id, { error: reason instanceof Error ? reason.message : String(reason) }));
+  }), []);
+
   const remoteRequest = useRef(0);
   const refreshRemote = useCallback(() => {
     const current = ++remoteRequest.current;
@@ -161,10 +176,8 @@ export function App() {
   }, [obsPopup]);
 
   useEffect(() => window.presenter.onRemoteSettingsRequest((id) => {
-    window.presenter.replyRemoteSettings(id, {
-      verse: bibleOutput.verse, reference: bibleOutput.reference, appearance: slideAppearance.value,
-      valid: !bibleOutput.error && !slideAppearance.error && !busyRef.current,
-    });
+    const settings = outputSettings();
+    window.presenter.replyRemoteSettings(id, { ...settings, valid: settings.valid && !busyRef.current });
   }), [bibleOutput, slideAppearance]);
 
   const refreshDisplays = useCallback(async () => {
@@ -299,7 +312,18 @@ export function App() {
       if (!button || button.disabled) throw new Error('Go Live is unavailable. Select a supported song and start output.');
       button.click(); return;
     }
+    if (action === 'bible-jump') {
+      navigate('bible');
+      // The page is shown first; a hidden box cannot take the cursor.
+      requestAnimationFrame(() => { const box = document.querySelector<HTMLInputElement>('#bible-finder'); box?.focus(); box?.select(); });
+      return;
+    }
     if (!active) throw new Error('Start output before using this shortcut.');
+    if (action === 'next-item') {
+      const next = nextServiceItem(service.order?.items ?? [], service.order?.current ?? null);
+      if (!next) throw new Error('There is no next item in the service order.');
+      await presentService(next.id); return;
+    }
     if (action === 'blank') {
       if (projection?.status !== 'live') throw new Error('Output is already blank.');
       await perform(() => window.presenter.blankProjection()); return;
@@ -338,12 +362,13 @@ export function App() {
           label: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'} · open`,
           description: `Chat ${chat.status ? chat.status.running ? 'on' : 'off' : 'status unknown'}`, toggle: () => { setChatOpen(true); return true; } }}
         requests={(remote?.pending.length ?? 0) + (chat.status?.pending.length ?? 0)}
-        openRequests={() => { setRequestNotice(''); navigate('users'); }} openStage={() => navigate('stage')}
+        openRequests={() => { setRequestNotice(''); navigate('users'); }} openStage={() => navigate('stage')} openService={() => navigate('service')}
         openOutputSettings={() => { setOutputOpen(true); setMenuOpen(false); }} />
 
       {menuOpen && <nav className="drawer navigation-drawer" aria-label="Main navigation">
         <div className="drawer-heading"><h2>Navigate</h2><button className="icon-button" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)}>×</button></div>
         <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>Home</button>
+        <button type="button" aria-current={page === 'service' ? 'page' : undefined} onClick={() => navigate('service')}>Service Order</button>
         <hr />
         <button type="button" aria-current={page === 'bible' ? 'page' : undefined} onClick={() => navigate('bible')}>Bible</button>
         <button type="button" aria-current={page === 'songs' ? 'page' : undefined} onClick={() => navigate('songs')}>Songs</button>
@@ -423,12 +448,15 @@ export function App() {
         <div className="global-messages" role="status">{[appearance.error, slideAppearance.error, bibleOutput.error, actionError, projectionError, projection?.notice, remoteError, chat.error, obs.error].filter(Boolean).map((message) => <p className="warning" key={message}>{message}</p>)}</div>}
       {requestNotice && <button className="access-request-toast" onClick={() => { setRequestNotice(''); navigate('users'); }}>{requestNotice} · Review</button>}
 
+      <RecoveryBar busy={busy} perform={perform} chooseScreen={() => setStartOpen(true)} />
       <main className={`workspace-content${page === 'songs' ? ' workspace-content-songs' : page === 'home' ? ' workspace-content-home' : ''}`}>
         {page === 'home' && <Home openBible={() => navigate('bible')} openSongs={() => navigate('songs')}
           openAnnouncements={() => navigate('announcements')} openMedia={() => navigate('media')} openStage={() => navigate('stage')}
           openRemote={() => { setSettingsTab('Remote'); navigate('settings'); }} openObs={() => navigate('obs')}
           openOutputs={() => { setSettingsTab('Remote'); navigate('settings'); }} openChat={() => setChatOpen(true)}
           openDevices={() => navigate('users')} openSettings={() => navigate('settings')} />}
+        {page === 'service' && <ServicePage order={service.order} loadError={service.error} projection={projection} media={mediaLibrary} busy={busy}
+          perform={perform} present={presentService} step={stepOutput} startOutput={() => setStartOpen(true)} />}
         {page === 'stage' && <StagePage displays={displays} projectorDisplayId={projection?.displayId ?? null} openControls={() => setStageOpen(true)} />}
         <div className="bible-page" hidden={page !== 'bible'}>
           <BiblePanel busy={busy} perform={perform} verseRole={verseRole} setVerseRole={setVerseRole}

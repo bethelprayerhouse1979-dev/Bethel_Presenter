@@ -1,9 +1,35 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { ServiceOrder } from '../shared/serviceOrder';
 import type { PresenterAPI, ProjectionState, RecentBibleReference, RemoteNavigation } from '../shared/display';
 import type { ObsControlState } from '../shared/obsControl';
 import type { StageSnapshot, StageState } from '../shared/stage';
 
 const api: PresenterAPI = {
+  getServiceOrder: () => ipcRenderer.invoke('service:get'),
+  updateServiceOrder: (items, revision) => ipcRenderer.invoke('service:update', items, revision),
+  resetServicePosition: () => ipcRenderer.invoke('service:reset'),
+  onServiceOrderChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, order: ServiceOrder) => callback(order);
+    ipcRenderer.on('service:changed', listener);
+    return () => ipcRenderer.removeListener('service:changed', listener);
+  },
+  presentServiceItem: (id, settings) => ipcRenderer.invoke('service:present', id, settings),
+  stepProjection: (direction, settings) => ipcRenderer.invoke('projection:step', direction, settings),
+  onAnnouncementRequest: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, id: string, postId: string) => callback(id, postId);
+    ipcRenderer.on('service:announcement-request', listener);
+    return () => ipcRenderer.removeListener('service:announcement-request', listener);
+  },
+  replyAnnouncement: (id, value) => ipcRenderer.send('service:announcement-reply', id, value),
+  findInBible: (query) => ipcRenderer.invoke('bible:find', query),
+  getRecovery: () => ipcRenderer.invoke('recovery:get'),
+  restoreRecovery: () => ipcRenderer.invoke('recovery:restore'),
+  dismissRecovery: () => ipcRenderer.invoke('recovery:dismiss'),
+  onRecoveryChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('recovery:changed', listener);
+    return () => ipcRenderer.removeListener('recovery:changed', listener);
+  },
   getAnnouncements: () => ipcRenderer.invoke('announcements:get'),
   onAnnouncementProgress: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, message: string) => callback(message);

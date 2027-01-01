@@ -172,6 +172,40 @@ Application tests were written but not run under the office-laptop restrictions.
 No app/server/browser was launched, no dependencies installed, no real sync or
 library/reset performed, and no physical display/OBS/installer test was run.
 
+## Service Order
+
+Open **Service Order** from the menu or **Controls**. It is one list for the
+whole service: songs, Bible passages, media, service shortcuts, announcements
+and notes. It is separate from the song **Schedule**, which works as before;
+**Add songs from Schedule** copies the scheduled songs in.
+
+- **Next item** sends the item after the current one straight to Live. Notes are
+  reminders for the operator; they are never shown and Next item skips them.
+- **Previous slide** and **Next slide** move within the song, announcement or
+  Bible chapter on screen. A passage such as John 3:16-18 starts at verse 16;
+  Next slide continues, and does not stop by itself at verse 18.
+- Reorder by dragging or with the arrows. **Show** sends any item out of order;
+  Next item then continues from there. **Start from the top** resets the position.
+- An item whose song, media or announcement has gone stays in the list with the
+  reason. If it cannot be shown, the current output is left alone. Expired
+  announcements must be sent from Bethel Announcements.
+- The order and position are saved on this computer and survive a restart. There
+  is one order; saving several is on the [later list](FUTURE-FEATURES.md).
+
+## If Presenter closes while output is running
+
+Presenter remembers what is on the output. If the app or the computer stops
+without **Stop output**, the next start within 12 hours offers to restore that
+slide. Nothing is shown until **Restore** is chosen. The same screen is used if it
+is connected and is not the primary screen; otherwise choose a screen. **Stop
+output**, Escape and closing the output window clear the saved slide. Closing
+Presenter itself with output running does not.
+
+If only the output window fails, the offer appears straight away. If the controls
+fail, output stops, the controls reopen once by themselves and the offer appears.
+Automated tests end the app and both windows on purpose. A real power cut and a
+real projector have not been tested.
+
 ## Header and Controls
 
 The header holds the menu, the dark switch, **Blank output** / **Show
@@ -209,9 +243,10 @@ Remote and Keyboard tabs.
   locally. Saving them does not verify a connection or start a download.
 - **Remote:** save a Windows-protected access code and manually start the local
   service. Approve or revoke individual devices on the laptop. Approved devices
-  can browse the selected Bibles and song Schedule. Control devices can send
-  selected verses, Recent references and scheduled song slides Live while
-  output is started; view-only devices cannot. An unconfirmed action must be
+  can browse the selected Bibles, all songs that are not hidden, and the Service
+  Order. Control devices can send these Live, use the service shortcuts, move
+  between slides, and Blank or Show while output is started; view-only devices
+  cannot. An unconfirmed action must be
   checked on the laptop and the intended outputs before retrying. HTTP does not encrypt codes, sessions or content;
   use a restricted staff-only network. Saving the code does not start the service.
 - **Keyboard:** assign, clear or restore shortcuts. Bindings persist on this
@@ -326,8 +361,17 @@ Scan the displayed QR with the phone camera or open the `/remote` URL
 manually. The QR contains only the address; enter the code on the phone and
 approve the request as Control or View on the laptop. A loopback address works
 only on the laptop and has no phone QR. Changing the code revokes approved
-devices. The service must be running for every URL. On the phone, use the Songs
-**Schedule** button to open the schedule drawer. Device approval lists access
+devices. The service must be running for every URL. On the phone:
+
+- **Bible** has a box for a reference or words. A result opens as a preview;
+  tap the preview to send it Live.
+- **Songs** searches the whole library. **Schedule** opens the schedule drawer.
+- **Service** lists the Service Order and the service shortcuts. A tap goes Live.
+- The bar at the bottom has Previous, Blank or Show, Next and **Next item**. Only
+  Control devices see it. Output is started and stopped on the laptop.
+
+Any Control phone can now show every visible song and any assigned shortcut, so
+review which devices have Control. Device approval lists access
 rights, not online presence. Test QR scanning and network access on the actual
 phones and Wi-Fi before use.
 On a shared network, HTTP exposes the code, session and content; use a
@@ -634,6 +678,13 @@ unavailable, and cannot be sent in a selected output language. This is a
 private local build using the supplied Tamil and KJV databases.
 
 ## Present a verse
+
+The box at the top of the Bible page goes straight to a reference: `jn 3 16`,
+`John 3:16`, `1jn 4 8` or the Tamil book name. It also finds verses by words in
+either selected Bible, exact phrases first. **Enter** opens the verse without
+changing output; **Enter** again shows it Live if output is started. Searches show
+the first 100 verses. In **Settings > Keyboard**, **Go to a Bible verse** and
+**Next service item** can be given keys; both start unassigned.
 
 The **Recent** button beside Books lists Bible references rendered during the
 current app session. Replay uses the current Bibles and display settings.

@@ -1,0 +1,63 @@
+.bible-finder { position: relative; width: min(380px, 100%); }
+.bible-finder > input, .service-search { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+.scripture-actions .button { white-space: nowrap; }
+.finder-hint { position: absolute; top: 100%; left: 2px; margin-top: 5px; color: var(--live); font-weight: 700; font-size: 11px; line-height: 1; white-space: nowrap; }
+.finder-results { position: absolute; z-index: 20; top: calc(100% + 5px); right: 0; width: min(560px, 90vw); max-height: 60vh; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); box-shadow: 0 14px 34px #0004; }
+.finder-results > p { margin: 6px 8px; font-size: 12px; }
+.finder-results button { display: grid; gap: 3px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; text-align: left; cursor: pointer; }
+.finder-results button[aria-selected='true'] { background: var(--soft); box-shadow: inset 3px 0 var(--accent); }
+.finder-results strong { display: flex; flex-wrap: wrap; gap: 8px; color: var(--heading); }
+.finder-results strong small { color: var(--muted); font-weight: 400; }
+.finder-results button span + span { color: var(--muted); font-size: 12px; }
+.finder-results button span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.service-add .finder-results { left: 0; right: auto; width: 100%; }
+
+.recovery-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin: 8px 24px 0; padding: 10px 14px; border: 1px solid var(--gold); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 13px; }
+.recovery-bar p { margin: 0; line-height: 1.5; }
+.recovery-bar > div { display: flex; gap: 8px; }
+
+.service-page { max-width: 1500px; margin: auto; padding: 20px 24px 90px; color: var(--text); }
+.service-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; }
+.service-heading h1 { margin: 0; color: var(--heading); font-size: 27px; }
+.service-actions, .service-tools { display: flex; align-items: center; gap: 6px; }
+.service-notice { min-height: 18px; margin: 4px 0; color: var(--muted); font-size: 12px; }
+.service-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 20px; align-items: start; }
+.service-next { display: grid; gap: 9px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.service-next p { margin: 0; font-size: 13px; }
+.service-go { display: grid; gap: 3px; width: 100%; padding: 13px 16px; text-align: left; }
+.service-go small { font-size: 10px; letter-spacing: .08em; opacity: .85; }
+.service-go span { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.service-step { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.service-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 210px; overflow: auto; }
+.service-slides button { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.service-slides button[aria-pressed='true'] { border-color: var(--live); box-shadow: inset 3px 0 var(--live); }
+.service-slides span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.service-empty { padding: 36px 20px; border: 1px dashed var(--border); border-radius: 12px; text-align: center; }
+.service-empty h2 { margin: 0 0 6px; font-size: 17px; }
+.service-empty p { margin: 0; color: var(--muted); }
+.service-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.service-list li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: grab; }
+.service-list li.is-note { border-style: dashed; background: transparent; }
+.service-list li.is-current { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.service-list li.is-over { outline: 2px dashed var(--accent); }
+.service-number { min-width: 20px; color: var(--muted); font-size: 12px; text-align: right; }
+.service-name { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.service-name strong { overflow-wrap: anywhere; }
+.service-name small { color: var(--muted); font-size: 11px; }
+.service-name b { margin-left: 8px; color: var(--accent); font-size: 10px; letter-spacing: .05em; }
+.service-name b.is-live { color: var(--live); }
+.service-name .service-issue { color: var(--live); font-weight: 700; }
+.service-tools .icon-button:disabled { opacity: .35; }
+.service-add { position: sticky; top: 14px; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.service-add h2 { margin: 0; font-size: 16px; }
+.service-add p { margin: 0; font-size: 12px; line-height: 1.5; }
+.service-add form { display: grid; gap: 9px; }
+.service-add .select-label input { padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.service-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+.service-tabs button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.service-tabs button[aria-pressed='true'] { border-color: var(--accent); background: var(--soft); color: var(--heading); font-weight: 700; }
+.service-choices { display: grid; gap: 2px; max-height: 46vh; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.service-choices button { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 8px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.service-choices button:hover { background: var(--soft); }
+.service-choices span { overflow-wrap: anywhere; }
+@media (max-width: 980px) { .service-columns { grid-template-columns: minmax(0, 1fr); } .service-add { position: static; } }

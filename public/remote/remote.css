@@ -60,3 +60,25 @@ h2, h3 { margin: 0; color: #6e1212; font: 700 17px/1.2 Baloo, sans-serif; }
 @media (min-width: 768px) and (min-height: 600px) {
   .slides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.find { margin-bottom: 8px; font-size: 16px; }
+.find-note { margin: 0 0 8px; color: #6b6264; font-size: 12px; }
+.found { max-height: 300px; margin: 0 0 10px; border: 1px solid #ece2d4; border-radius: 10px; }
+.found button { min-height: 48px; border-bottom: 1px solid #f3ece1; border-radius: 0; font-size: 14px; }
+.found button small { display: -webkit-box; overflow: hidden; font-weight: 400; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.service-items { display: grid; gap: 7px; }
+.service-item { display: grid; gap: 2px; width: 100%; margin: 0; padding: 10px 12px; border: 1px solid #ece2d4; border-radius: 9px; background: white; color: #26201f; font-size: 14px; text-align: left; overflow-wrap: anywhere; }
+.service-item small { color: #6b6264; font-size: 10px; letter-spacing: .06em; }
+p.service-item { border-style: dashed; background: #faf6ef; }
+.service-item.is-current { border-color: #19567f; box-shadow: inset 3px 0 #19567f; }
+.service-item.is-live, .service-shortcuts button.is-live { border-color: #a12727; background: #fae9e9; box-shadow: inset 3px 0 #a12727; }
+.service-item.is-live small::after { content: ' · ON SCREEN'; color: #8c1f23; }
+.shortcut-heading { margin: 18px 0 8px; font-size: 15px; }
+.service-shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 7px; }
+.service-shortcuts button { border-color: #ece2d4; background: white; color: #6e1212; font-size: 12px; }
+.control-bar { position: sticky; z-index: 5; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin: 16px -18px -18px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #ece2d4; border-radius: 0 0 14px 14px; background: white; box-shadow: 0 -6px 16px #0000000f; }
+.control-bar button { min-height: 50px; padding: 8px; }
+.control-bar button:not(#next-item) { background: white; color: #8c1f23; }
+#next-item { display: grid; grid-column: 1 / -1; gap: 1px; text-align: left; }
+#next-item small { font-size: 9px; letter-spacing: .1em; opacity: .85; }
+#next-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

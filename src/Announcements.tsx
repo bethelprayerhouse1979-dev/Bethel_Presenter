@@ -3,7 +3,8 @@ import { announcementKey, announcementMatchesRange, announcementPostAssets, anno
 import type { AnnouncementDesign, AnnouncementDownloadPlan, AnnouncementLibrary, AnnouncementPost, AnnouncementRange, AnnouncementSlide, AnnouncementStage } from '../shared/announcements';
 import type { ProjectionState } from '../shared/display';
 import { AnnouncementFrame } from './AnnouncementFrame';
-import { announcementDate, announcementRoles, announcementTitle, buildAnnouncementSlides, createAnnouncementSheet, fitAnnouncementSheet, localized, prepareAnnouncementFonts } from './announcementSlides';
+import { announcementDate, announcementRoles, announcementTitle, localized, prepareAnnouncementFonts } from './announcementSlides';
+import { measureAnnouncement, savedAnnouncementDesign } from './buildAnnouncement';
 import './announcements.css';
 
 export function Announcements({ projection, perform, busy, visible, openConnection }: {
@@ -46,7 +47,7 @@ export function Announcements({ projection, perform, busy, visible, openConnecti
   function choose(id: string, value = library) {
     selectedRef.current = id; setSelectedId(id); setIndex(0);
     if (id) setWorkspace('studio');
-    if (value?.snapshot) setDesign({ ...(value.designs[announcementKey(value.snapshot, id)] ?? defaultAnnouncementDesign), flow: 'guided', style: 'comfortable' });
+    if (value?.snapshot) setDesign(savedAnnouncementDesign(value, id));
   }
   const changed = post && 'occurrences' in post ? post.occurrences.filter((entry) => entry.changed) : [];
   useEffect(() => {
@@ -99,21 +100,9 @@ export function Announcements({ projection, perform, busy, visible, openConnecti
     void prepareAnnouncementFonts().then(() => {
       if (!active || !measure.current) return;
       try {
-        const host = measure.current;
-        const fits = (entry: AnnouncementSlide) => {
-          const sheet = createAnnouncementSheet(entry, design, 1, 999);
-          host.replaceChildren(sheet); return fitAnnouncementSheet(sheet, design);
-        };
-        const result = buildAnnouncementSlides(post, snapshot, design, library.availableDigests, fits);
-        for (const [page, entry] of result.entries()) {
-          const sheet = createAnnouncementSheet(entry, design, page + 1, result.length);
-          host.replaceChildren(sheet);
-          if (!fitAnnouncementSheet(sheet, design)) throw new Error('A generated page cannot fit the readable minimum. Nothing was sent.');
-        }
-        host.replaceChildren();
+        const result = measureAnnouncement(measure.current, post, library, design);
         if (active) setReady({ key, slides: result, error: '' });
       } catch (failure) {
-        measure.current?.replaceChildren();
         if (active) setReady({ key, slides: [], error: failure instanceof Error ? failure.message : String(failure) });
       }
     }).catch((failure: unknown) => { if (active) setReady({ key, slides: [], error: `Local fonts could not be prepared: ${String(failure)}` }); });

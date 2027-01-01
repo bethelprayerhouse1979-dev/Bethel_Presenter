@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import fs = require('node:fs/promises');
 import path = require('node:path');
 import { renameWithRetry } from './atomicRename.cjs';
-import type { BibleEdition, BibleLanguage, BibleLibrary, BibleVerse } from '../shared/display';
+import { parseBibleReference, searchText } from '../shared/bibleReference';
+import type { BibleEdition, BibleFindResult, BibleFound, BibleLanguage, BibleLibrary, BibleVerse } from '../shared/display';
 
 const languages: BibleLanguage[] = ['tamil', 'english', 'malayalam', 'hindi', 'telugu'];
 type Entry = { id: string; language: BibleLanguage; file: string };
@@ -310,4 +311,89 @@ export async function getBibleVerses(book: unknown, chapter: unknown): Promise<B
     } finally { db.close(); }
   }
   return [...verses.values()].sort((a, b) => a.number - b.number);
+}
+
+type IndexedVerse = { book: number; chapter: number; verse: number; text: [string | null, string | null]; plain: [string, string] };
+type BibleIndex = { ids: [string, string]; books: [string[], string[]]; verses: IndexedVerse[]; byChapter: Map<string, IndexedVerse[]> };
+let bibleIndex: { key: string; value: Promise<BibleIndex> } | null = null;
+const foundLimit = 100;
+
+// The pair is read once and kept, so searching while typing does not reopen the files.
+async function indexedPair(): Promise<BibleIndex> {
+  const entries = await readyEntries(await loadLibrary());
+  const key = JSON.stringify(await Promise.all(entries.map(async (entry) => [entry.id, await stamp(editionPath(entry))])));
+  if (bibleIndex?.key !== key) {
+    const next = { key, value: readPair(entries) };
+    bibleIndex = next;
+    next.value.catch(() => { if (bibleIndex === next) bibleIndex = null; });
+  }
+  return bibleIndex.value;
+}
+
+async function readPair(entries: Awaited<ReturnType<typeof readyEntries>>): Promise<BibleIndex> {
+  let rows = 0;
+  const verses = new Map<string, IndexedVerse>();
+  for (const [role, entry] of entries.entries()) {
+    const db = openBible(editionPath(entry));
+    try {
+      for (const row of db.prepare('SELECT bookNum, chNum, verseNum, word FROM words').iterate()) {
+        if (typeof row.bookNum !== 'number' || typeof row.chNum !== 'number' || typeof row.verseNum !== 'number' ||
+            typeof row.word !== 'string' || row.word.length > 3000) throw new Error('A Bible contains invalid verse data.');
+        const id = `${row.bookNum}:${row.chNum}:${row.verseNum}`;
+        const verse = verses.get(id) ?? { book: row.bookNum, chapter: row.chNum, verse: row.verseNum, text: [null, null], plain: ['', ''] };
+        verse.text[role] = row.word.replace(/\s+/g, ' ').trim() || null;
+        verse.plain[role] = searchText(row.word);
+        verses.set(id, verse);
+        // Slides and phones are served between groups of rows.
+        if (++rows % 1000 === 0) await new Promise((resolve) => { setImmediate(resolve); });
+      }
+    } finally { db.close(); }
+  }
+  const list = [...verses.values()].sort((a, b) => a.book - b.book || a.chapter - b.chapter || a.verse - b.verse);
+  const byChapter = new Map<string, IndexedVerse[]>();
+  for (const verse of list) {
+    const id = `${verse.book}:${verse.chapter}`;
+    const chapter = byChapter.get(id);
+    if (chapter) chapter.push(verse); else byChapter.set(id, [verse]);
+  }
+  return { ids: [entries[0].id, entries[1].id], books: [readEdition(entries[0]).books, readEdition(entries[1]).books], verses: list, byChapter };
+}
+
+// Finds a typed reference ("jn 3 16") and, for words, the verses containing all of them in either Bible.
+export async function findInBible(query: unknown): Promise<BibleFindResult> {
+  if (typeof query !== 'string' || query.length > 200) throw new Error('Type a shorter reference or phrase.');
+  const index = await indexedPair();
+  const result: BibleFindResult = { primaryId: index.ids[0], secondaryId: index.ids[1], references: [], matches: [], total: 0, message: null };
+  if (!query.trim()) return result;
+  const found = (book: number, chapter: number, verse: IndexedVerse | null, endVerse: number | null): BibleFound => {
+    const place = verse ? `${chapter}:${verse.verse}${endVerse ? `-${endVerse}` : ''}` : String(chapter);
+    return { book, chapter, verse: verse?.verse ?? null, endVerse, primaryReference: `${index.books[0][book - 1]} ${place}`,
+      secondaryReference: `${index.books[1][book - 1]} ${place}`, primary: verse?.text[0] ?? null, secondary: verse?.text[1] ?? null };
+  };
+  const parsed = parseBibleReference(query, index.books[0].map((name, at) => ({ number: at + 1, names: [name, index.books[1][at]] })));
+  for (const reference of parsed.slice(0, 8)) {
+    let { chapter, verse } = reference;
+    // "Jude 5" means verse 5, because Jude has only one chapter.
+    if (chapter !== null && verse === null && chapter > 1 && !index.byChapter.has(`${reference.book}:2`)) { verse = chapter; chapter = 1; }
+    const verses = index.byChapter.get(`${reference.book}:${chapter ?? 1}`);
+    const name = index.books[0][reference.book - 1];
+    if (!verses) { result.message ??= `${name} has no chapter ${chapter}.`; continue; }
+    const match = verse === null ? null : verses.find((item) => item.verse === verse);
+    if (match === undefined) { result.message ??= `${name} ${chapter} has no verse ${verse}; it ends at ${verses[verses.length - 1].verse}.`; continue; }
+    const end = reference.endVerse ? Math.min(reference.endVerse, verses[verses.length - 1].verse) : null;
+    result.references.push(found(reference.book, chapter ?? 1, match, end && match && end > match.verse ? end : null));
+  }
+  if (result.references.length) result.message = null;
+  const phrase = searchText(query);
+  const words = [...new Set(phrase.split(' '))].filter(Boolean);
+  if (phrase.replace(/ /g, '').length < 3 || (parsed.length > 0 && /\d/.test(query))) return result;
+  const exact: IndexedVerse[] = [], loose: IndexedVerse[] = [];
+  for (const verse of index.verses) {
+    if (verse.plain.some((text) => text.includes(phrase))) exact.push(verse);
+    else if (words.length > 1 && verse.plain.some((text) => words.every((word) => text.includes(word)))) loose.push(verse);
+  }
+  result.total = exact.length + loose.length;
+  result.matches = [...exact, ...loose].slice(0, foundLimit).map((verse) => found(verse.book, verse.chapter, verse, null));
+  if (!result.total && !result.references.length) result.message ??= 'Nothing found. Check the spelling or try fewer words.';
+  return result;
 }
